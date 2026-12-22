@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "measure": "node tools/measure.ts",
+    "race": "node tools/race.ts",
     "track:plot": "node tools/plot-track.ts",
     "verify": "node tools/verify-browser.mjs"
   },
@@ -19,8 +20,6 @@
   },
   "devDependencies": {
     "@fontsource/archivo-narrow": "^5.3.1",
-    "@fontsource/big-shoulders-display": "^5.3.1",
-    "@fontsource/jetbrains-mono": "^5.3.1",
     "@fontsource/saira-extra-condensed": "^5.3.1",
     "@types/node": "^26.6.12",
     "@types/three": "^0.188.0",

@@ -235,12 +235,18 @@ export function roundedBox(w: number, h: number, d: number, r: number): THREE.Bu
   return g;
 }
 
-/** Collects geometry by material, then merges each set into a single mesh. */
-export class PartBuilder {
-  private readonly sets = new Map<THREE.Material, THREE.BufferGeometry[]>();
+export interface PartGeometry {
+  /** Which material this belongs to. The livery decides what each role looks like. */
+  role: string;
+  geometry: THREE.BufferGeometry;
+}
 
-  add(material: THREE.Material, ...geometries: THREE.BufferGeometry[]): this {
-    const list = this.sets.get(material) ?? [];
+/** Collects geometry by material role, then merges each set into one piece. */
+export class PartBuilder {
+  private readonly sets = new Map<string, THREE.BufferGeometry[]>();
+
+  add(role: string, ...geometries: THREE.BufferGeometry[]): this {
+    const list = this.sets.get(role) ?? [];
     for (const g of geometries) {
       const c = withIndex(g.clone());
       for (const name of Object.keys(c.attributes)) {
@@ -252,25 +258,17 @@ export class PartBuilder {
       if (!c.attributes.normal) c.computeVertexNormals();
       list.push(c);
     }
-    this.sets.set(material, list);
+    this.sets.set(role, list);
     return this;
   }
 
   /** Add a part and its mirror image on the other side of the car. */
-  pair(material: THREE.Material, ...geometries: THREE.BufferGeometry[]): this {
-    for (const g of geometries) this.add(material, g, mirrorX(g));
+  pair(role: string, ...geometries: THREE.BufferGeometry[]): this {
+    for (const g of geometries) this.add(role, g, mirrorX(g));
     return this;
   }
 
-  build(name = ''): THREE.Group {
-    const group = new THREE.Group();
-    group.name = name;
-    for (const [material, list] of this.sets) {
-      const mesh = new THREE.Mesh(mergeGeometries(list, false)!, material);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      group.add(mesh);
-    }
-    return group;
+  build(): PartGeometry[] {
+    return [...this.sets].map(([role, list]) => ({ role, geometry: mergeGeometries(list, false)! }));
   }
 }

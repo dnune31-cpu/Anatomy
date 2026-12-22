@@ -112,7 +112,7 @@ export function buildScenery(track: Track, t: Theme, o: SceneryOptions): THREE.G
       put(steel, new THREE.BoxGeometry(depth + 3.6, 0.28, 0.24).rotateZ(-0.09).translate(depth / 2 - 0.9, top + 4.9, z), m);
       put(wallGrey, box(depth, top, 0.16, depth / 2 + 0.3, top / 2 - 0.6, z), m);
     }
-    const roof = std(t.livery.second === '#fff4dc' ? '#f1efe6' : '#e6e7e6', 0.55);
+    const roof = std('#e6e7e6', 0.55);
     put(roof, new THREE.BoxGeometry(depth + 4.4, 0.14, L + 2).rotateZ(-0.09).translate(depth / 2 - 0.9, top + 5.1, 0), m);
     const sign = SPONSORS[Math.floor(random() * SPONSORS.length)];
     const fascia = new THREE.MeshStandardMaterial({
@@ -147,6 +147,11 @@ export function buildScenery(track: Track, t: Theme, o: SceneryOptions): THREE.G
   put(dark, box(12, 0.5, 12, 5, 22.3, 0), tower);
 
   // ------------------------------------------------------------ gantries
+  const lamps: THREE.MeshBasicMaterial[] = [];
+  const startLamps = new THREE.Group();
+  startLamps.userData.lamps = lamps;
+  startLamps.name = 'startLamps';
+  group.add(startLamps);
   const gantry = (s: number, text: string, bg: string, ink: string, lights = false) => {
     const i = track.indexAt(s);
     const p = track.position(s, 0);
@@ -163,6 +168,16 @@ export function buildScenery(track: Track, t: Theme, o: SceneryOptions): THREE.G
     put(mat, new THREE.PlaneGeometry(span - 1.6, 1.5).translate(mid, 6.7, 0.46), m);
     if (lights) {
       for (let k = 0; k < 5; k++) put(dark, box(0.55, 1.1, 0.25, (k - 2) * 0.95, 5.1, -0.4), m);
+      // The start lamps are separate meshes, so race control can light them one by one.
+      for (let k = 0; k < 5; k++) {
+        const lens = new THREE.MeshBasicMaterial({ color: '#2a0d08' });
+        lamps.push(lens);
+        for (const y of [4.86, 5.32]) {
+          const disc = new THREE.Mesh(new THREE.CircleGeometry(0.19, 20).rotateY(Math.PI).translate((2 - k) * 0.95, y, -0.54), lens);
+          disc.applyMatrix4(m);
+          startLamps.add(disc);
+        }
+      }
     }
   };
   gantry(3, track.def.name.toUpperCase(), '#14181d', '#ffffff', true);

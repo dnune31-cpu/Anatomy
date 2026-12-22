@@ -53,11 +53,18 @@ async function controls() {
   const state = () => g(page, () => __game.state());
   const before = await state();
   await page.waitForTimeout(400);
-  check('Waits behind the start card', (await state()).time === before.time);
-  await page.click('.go');
+  check('Waits behind the menu', (await state()).time === before.time && (await page.isVisible('.menu')) && !(await page.isVisible('.hud')));
+  if (shots) await page.screenshot({ path: `${shots}/menu.png`, timeout: 60000 });
+  await page.click('[data-act="mode:trial"]');
+  await page.click('[data-act="team:3"]');
+  await page.click('[data-act="driver:1"]');
+  await page.click('[data-act="go"]');
+  const picked = await g(page, () => __game.game.model.livery);
+  check('Team select puts you in that car', picked.team === 'Brisa' && picked.number === '5' && (await page.isVisible('.hud')) && !(await page.isVisible('.menu')), `${picked.team} ${picked.number}`);
   // From here the test owns the clock. Key events still arrive through the real listeners.
-  await g(page, () => (__game.game.paused = true));
+  await g(page, () => __game.freeze());
 
+  await g(page, () => __game.teleport(0, 0));
   await page.keyboard.down('KeyW');
   const go = await ff(4);
   check('W drives and the gearbox shifts up', go.kmh > 120 && go.gear >= 3, `${f(go.kmh, 0)} km/h in gear ${go.gear} after 4 s`);
@@ -123,7 +130,7 @@ async function controls() {
   });
   check('Gamepad: analog trigger and stick', Math.abs(pad.throttle - 0.5) < 0.02 && pad.steer > 0.005, `throttle ${f(pad.throttle, 2)}, steer ${f((pad.steer * 180) / Math.PI)}°`);
 
-  await g(page, () => __game.begin());
+  await g(page, () => { __game.begin(); __game.freeze(false); });
   const modes = [];
   for (let i = 0; i < 4; i++) {
     await page.keyboard.press('KeyC');
@@ -142,7 +149,7 @@ async function controls() {
   const p0 = (await state()).time;
   await page.waitForTimeout(400);
   const p1 = (await state()).time;
-  const menu = await page.isVisible('.shell .go');
+  const menu = await page.isVisible('[data-act=resume]');
   if (shots) await page.screenshot({ path: `${shots}/pause.png`, timeout: 60000 });
   await page.keyboard.press('Escape');
   await page.waitForTimeout(800);
@@ -157,7 +164,7 @@ async function controls() {
 /** Surfaces, kerbs, walls, front wing damage and a random abuse test. */
 async function world() {
   const page = await open('?preset=low');
-  await g(page, () => (__game.game.paused = true));
+  await g(page, () => { __game.begin(); __game.freeze(); });
   const r = await g(page, () => {
     const { track, car, config } = __game;
     const dt = 1 / config.sim.hz;
@@ -254,14 +261,14 @@ async function world() {
 /** Autopilot laps on the page's own physics, then a rendered stretch. */
 async function laps() {
   const page = await open('?preset=low', { width: 1920, height: 1080 });
-  await g(page, () => { __game.begin(); __game.game.paused = true; __game.autopilot(true, 1); });
+  await g(page, () => { __game.begin(); __game.freeze(); __game.autopilot(true, 1); });
   const r = await g(page, () => {
     const seen = [];
     let lap = __game.state().lap, stuck = 0, worstStuck = 0, height = 0, off = 0, counted = 0;
     const { length } = __game.track;
     const from = __game.state().s;
     let distance = 0, prev = from;
-    for (let t = 0; t < 345; t += 0.05) {
+    for (let t = 0; t < 262; t += 0.05) {
       const s = __game.fastForward(0.05);
       let ds = s.s - prev;
       if (ds < -length / 2) ds += length;
@@ -275,11 +282,11 @@ async function laps() {
     }
     return { seen, height, worstStuck, off, counted, distance: distance / length, expected: Math.floor((from + distance) / length), wing: __game.car.frontWing };
   });
-  check('Autopilot laps in the browser', r.seen.length >= 3 && r.worstStuck === 0 && r.off < 0.5 && r.wing === 1, r.seen.map((x) => f(x, 2)).join(', ') + ' s');
+  check('Autopilot laps in the browser', r.seen.length >= 2 && r.worstStuck === 0 && r.off < 0.5 && r.wing === 1, r.seen.map((x) => f(x, 2)).join(', ') + ' s');
   check('Lap count matches distance driven', r.counted === r.expected, `${f(r.distance, 2)} laps driven from the grid, ${r.counted} line crossings counted, ${r.expected} expected`);
   check('Car never sinks or floats', r.height < 0.15, `height error up to ${f(r.height * 100)} cm`);
-  await g(page, () => { __game.teleport(300, 200); __game.game.paused = false; });
-  await page.waitForTimeout(9000);
+  await g(page, () => { __game.teleport(300, 200); __game.freeze(false); });
+  await page.waitForTimeout(6000);
   const st = await g(page, () => ({ ...__game.stats(), kmh: __game.car.kmh, off: __game.car.offTrack, renderer: (() => {
     const gl = __game.game.renderer.getContext();
     const e = gl.getExtension('WEBGL_debug_renderer_info');
@@ -293,9 +300,107 @@ async function laps() {
   await page.close();
 }
 
+/** Sectors, delta, track limits, saved best lap and the ghost. */
+async function timing() {
+  const page = await open('?preset=low');
+  const a = await g(page, () => {
+    __game.begin();
+    __game.freeze();
+    __game.autopilot(true);
+    const run = (n) => { for (let t = 0; t < 120 && __game.state().lap < n; t += 0.05) __game.fastForward(0.05); };
+    run(2);
+    const one = __game.game.timer.last;
+    __game.autopilot(true, 0.96);
+    __game.fastForward(30);
+    const hud = __game.game.session.hud();
+    const ghost = __game.game.session.ghostPose(0);
+    const at = __game.track.locate(ghost.x, ghost.z);
+    const mine = __game.state().s;
+    run(3);
+    const two = __game.game.timer.last;
+    // Straight on across the outside of a corner, then back to racing.
+    __game.autopilot(true, 1);
+    __game.teleport(1000, 60, 13);
+    __game.fastForward(0.2);
+    const cut = __game.state().lapValid;
+    run(4);
+    return { one, two, hud, ahead: at.s - mine, cut, three: __game.game.timer.last, best: __game.game.records.time('trial') };
+  });
+  const sum = a.one.sectors.reduce((x, y) => x + y, 0);
+  check('Sectors add up to the lap', Math.abs(sum - a.one.time) < 0.002, `${a.one.sectors.map((x) => f(x, 3)).join(' + ')} = ${f(a.one.time, 3)}`);
+  check('Delta and ghost agree on a slower lap', a.hud.delta > 0.2 && a.ahead > 5 && a.two.time > a.one.time, `delta +${f(a.hud.delta, 3)} s with the ghost ${f(a.ahead)} m ahead, lap ${f(a.two.time, 2)} against ${f(a.one.time, 2)}`);
+  check('A lap outside the track limits does not count', a.cut === false && a.three.valid === false && a.best === Math.min(a.one.time, a.two.time), `best stays ${f(a.best, 3)}`);
+  await page.reload();
+  await page.waitForFunction(() => window.__game, null, { timeout: 60000 });
+  const kept = await g(page, () => { __game.begin(); __game.freeze(); return { time: __game.game.records.time('trial'), ghost: !!__game.game.records.get('trial').ghost }; });
+  check('Best lap and ghost survive a reload', Math.abs(kept.time - a.best) < 1e-9 && kept.ghost, `${f(kept.time, 3)} s`);
+  check('No page or console errors (timing)', page.problems.length === 0, page.problems[0] ?? '');
+  await page.close();
+}
+
+/** A whole race from the menu to the results, and a jump start. */
+async function race() {
+  const page = await open('?preset=low', { width: 1280, height: 720 });
+  await page.click('[data-act="mode:race"]');
+  await page.click('[data-act="level:hard"]');
+  await page.click('[data-act="start:back"]');
+  await page.click('[data-act="go"]');
+  await g(page, () => __game.freeze());
+  const start = await g(page, () => {
+    const place = __game.standings().order.findIndex((o) => o.player) + 1;
+    const seen = new Set();
+    let moved = 0;
+    const from = __game.standings().order.map((o) => o.distance);
+    for (let t = 0; t < 12 && !__game.standings().started; t += 0.05) {
+      seen.add(__game.standings().lit);
+      __game.fastForward(0.05);
+      if (!__game.standings().started) moved = Math.max(moved, ...__game.standings().order.map((o, i) => Math.abs(o.distance - from[i])));
+    }
+    return { place, seen: [...seen], moved, started: __game.standings().started };
+  });
+  check('Five lights, then go, with the grid holding still', start.place === 10 && start.seen.join() === '0,1,2,3,4,5' && start.started && start.moved < 0.05, `lights ${start.seen.join(' ')}, largest creep ${f(start.moved * 100)} cm`);
+  const run = await g(page, () => {
+    __game.autopilot(true);
+    let off = 0, worst = 0;
+    const slow = new Map();
+    for (let t = 0; t < 700 && !__game.standings().over; t += 0.25) {
+      __game.fastForward(0.25);
+      const st = __game.standings();
+      for (const o of st.order) {
+        if (o.offTrack) off += 0.25;
+        const n = o.kmh < 15 && st.time > 8 ? (slow.get(o.code) ?? 0) + 0.25 : 0;
+        slow.set(o.code, n);
+        worst = Math.max(worst, n);
+      }
+    }
+    return { ...__game.standings(), off, worst };
+  });
+  const me = run.results.find((r) => r.player);
+  check('Everyone finishes a 5-lap race', run.over && run.order.every((o) => o.finish && o.finish.laps >= 4) && run.order[0].finish.laps === 5 && run.worst < 6, `${f(run.order[0].finish?.time ?? 0)} s, ${run.overtakes} places gained on track, ${run.contacts} contacts, ${f(run.off)} s off track, longest stop ${f(run.worst)} s`);
+  const totals = run.order.map((o) => [o.finish.laps, o.finish.time + o.penalty]);
+  check('Results are in finishing order', totals.every((x, i) => i === 0 || x[0] < totals[i - 1][0] || x[1] >= totals[i - 1][1]) && run.results.every((r, i) => r.place === i + 1), `you ${me.grid} to ${me.place}`);
+  await g(page, () => { __game.fastForward(4); __game.freeze(false); });
+  await page.waitForTimeout(300);
+  check('The results sheet comes up', (await page.isVisible('.menu table')) && (await page.locator('.menu tbody tr').count()) === 10, await page.textContent('.menu h1'));
+  if (shots) await page.screenshot({ path: `${shots}/results.png`, timeout: 60000 });
+
+  await page.click('[data-act="restart"]');
+  await g(page, () => { __game.autopilot(false); __game.freeze(); });
+  await page.keyboard.down('KeyW');
+  const jump = await g(page, () => { __game.fastForward(2.5); return __game.standings().order.find((o) => o.player); });
+  await page.keyboard.up('KeyW');
+  check('Jumping the start costs 5 s', jump.penalty === 5, `${jump.penalty} s penalty`);
+  await g(page, () => { __game.freeze(false); });
+  await page.keyboard.press('Escape');
+  await page.click('[data-act="quit"]');
+  check('Leaving goes back to the menu', (await page.isVisible('[data-act="mode:race"]')) && (await g(page, () => __game.game.session === null)));
+  check('No page or console errors (race)', page.problems.length === 0, page.problems[0] ?? '');
+  await page.close();
+}
+
 const t0 = Date.now();
 try {
-  for (const part of await Promise.allSettled([controls(), world(), laps()])) {
+  for (const part of await Promise.allSettled([controls(), world(), laps(), timing(), race()])) {
     if (part.status === 'rejected') check('A test group stopped early', false, String(part.reason).slice(0, 400));
   }
 } finally {

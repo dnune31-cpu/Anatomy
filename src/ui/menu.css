@@ -1,0 +1,61 @@
+html, body { margin: 0; height: 100%; background: #211d1a; overflow: hidden; }
+#app, #view, #ui { position: absolute; inset: 0; width: 100%; height: 100%; }
+#view { display: block; }
+#ui { pointer-events: none; }
+.lil-gui.root { z-index: 20; pointer-events: auto; max-height: 92vh; }
+
+/* Menus are printed sheets laid over the live scene, with a strip of tiles down one edge. */
+.menu { --paper: #f6efdf; --ink: #211d1a; --rule: #211d1a2e; --clay: #b8432a; --teal: #0f5c5c; --gold: #e8b23a;
+  position: absolute; inset: 0; pointer-events: auto; color: var(--ink); font: 400 17px/1.35 "Archivo Narrow", "Arial Narrow", sans-serif; }
+.menu[hidden] { display: none; }
+.menu[data-screen=pause], .menu[data-screen=settings] { background: #211d1a66; }
+.sheet { position: absolute; inset: 0 auto 0 0; width: min(470px, 100%); box-sizing: border-box; background: var(--paper); padding: clamp(20px, 4vh, 44px) 62px 24px 40px;
+  overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.mosaic { position: absolute; top: 0; bottom: 0; right: 0; width: 22px; min-height: 100%;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='132'%3E%3Cg shape-rendering='crispEdges'%3E%3Crect width='22' height='132' fill='%23efe2c8'/%3E%3Cpath d='M0 0h22L0 22z' fill='%23b8432a'/%3E%3Cpath d='M22 22v22H0z' fill='%230f5c5c'/%3E%3Cpath d='M0 44h22L0 66z' fill='%23e8b23a'/%3E%3Cpath d='M22 66v22H0z' fill='%23b8432a'/%3E%3Cpath d='M0 88h22L0 110z' fill='%230f5c5c'/%3E%3Cpath d='M22 110v22H0z' fill='%23211d1a'/%3E%3C/g%3E%3C/svg%3E"); }
+.mast h1 { margin: 0; font-size: clamp(44px, 7.4vh, 74px); line-height: .92; font-weight: 700; letter-spacing: -.035em; }
+.mast.small h1 { font-size: clamp(32px, 5vh, 46px); }
+.mast p { margin: 6px 0 0; }
+.menu h2 { margin: 10px 0 0; font-size: 17px; font-weight: 700; }
+.menu button, .menu select { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: left; }
+.menu :focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+.lines { display: grid; margin-top: 14px; border-top: 2px solid var(--ink); }
+.lines button { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 13px 10px 12px; border-bottom: 1px solid var(--rule); }
+.lines button b { font-size: 25px; font-weight: 700; letter-spacing: -.01em; line-height: 1.1; }
+.lines button:hover, .lines button:focus-visible { background: var(--clay); color: #fff; }
+.circuit { margin: auto 0 0; padding-top: 18px; }
+.circuit svg { width: 100%; max-height: 34vh; display: block; }
+.circuit path { fill: none; stroke-linejoin: round; stroke-linecap: butt; }
+.circuit .road { stroke: var(--ink); stroke-width: 22; } .circuit .zone { stroke: var(--teal); stroke-width: 22; } .circuit .start { stroke: var(--clay); stroke-width: 18; }
+.circuit figcaption { display: flex; justify-content: space-between; gap: 12px; padding-top: 10px; flex-wrap: wrap; }
+.teams { display: grid; border-top: 1px solid var(--ink); }
+.teams button { display: grid; grid-template-columns: 34px 82px 1fr; align-items: center; padding: 8px 8px 8px 0; border-bottom: 1px solid var(--rule); }
+.teams b { font-size: 20px; font-weight: 700; } .teams span { font-size: 15px; }
+.teams i { width: 24px; height: 24px; background: linear-gradient(135deg, var(--a) 50%, var(--b) 50%); box-shadow: inset 0 0 0 1px #211d1a40; position: relative; margin-left: 4px; }
+.teams i::after { content: ""; position: absolute; inset: 50% 0 0 50%; background: var(--c); }
+.teams button[aria-pressed=true], .pick button[aria-pressed=true] { background: var(--ink); color: var(--paper); }
+.teams button:hover:not([aria-pressed=true]), .pick button:hover:not([aria-pressed=true]) { background: #211d1a14; }
+.pick { display: grid; gap: 1px; background: var(--ink); border: 1px solid var(--ink); } .pick.two { grid-template-columns: 1fr 1fr; } .pick.three { grid-template-columns: repeat(3, 1fr); }
+.pick button { background: var(--paper); padding: 9px 10px; min-height: 42px; font-weight: 700; }
+.pick em { font-style: normal; color: var(--clay); margin-right: 8px; } .pick [aria-pressed=true] em { color: var(--gold); }
+.menu .hint { margin: 0; font-size: 15px; } .menu .warn { margin: 8px 0 0; padding: 8px 10px; background: var(--clay); color: #fff; font-weight: 700; }
+.menu footer { display: flex; gap: 10px; margin-top: auto; padding-top: 14px; }
+.menu footer button { min-height: 50px; padding: 0 20px; font-weight: 700; font-size: 19px; border: 1px solid var(--ink); }
+.menu footer button.go { background: var(--clay); border-color: var(--clay); color: #fff; flex: 1; text-align: center; }
+.menu footer button:hover { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.switches { display: grid; border-top: 1px solid var(--ink); }
+.switches label { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 38px; border-bottom: 1px solid var(--rule); cursor: pointer; }
+.switches input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--teal); margin: 0 4px 0 0; } .switches input[type=range] { width: 170px; accent-color: var(--teal); }
+.switches select { border: 1px solid var(--ink); padding: 4px 8px; background: #fff8; }
+.keys { margin: 0; display: grid; border-top: 1px solid var(--ink); } .keys div { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--rule); }
+.keys dt { margin: 0; } .keys dd { margin: 0; font-weight: 700; }
+/* Results take a wider sheet. */
+.menu[data-screen=results] .sheet { width: min(860px, 100%); }
+.menu .scroll { overflow-x: auto; }
+.menu table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 18px; border-top: 2px solid var(--ink); }
+.menu th { text-align: left; font-weight: 400; font-size: 15px; padding: 7px 10px; border-bottom: 1px solid var(--ink); } .menu td { padding: 8px 10px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+.menu td:nth-child(2) { font-weight: 700; } .menu td:last-child, .menu th:last-child { text-align: right; }
+.menu td i { display: inline-block; width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 11px solid var(--team); margin-right: 9px; }
+.menu td small { margin-left: 7px; font-size: 14px; } .menu td .fast { color: var(--teal); font-weight: 700; }
+.menu tr.you td { background: var(--clay); color: #fff; } .menu tr.you .fast { color: #fff; } .menu tr.you i { border-bottom-color: #fff; }
+@media (max-width: 640px) { .menu .wide { display: none; } .sheet { padding-left: 20px; padding-right: 40px; } }

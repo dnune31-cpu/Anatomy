@@ -2,6 +2,7 @@ import { CONFIG, type Config } from '../config.ts';
 import { clamp, mod, saturate } from '../core/math.ts';
 import type { Track } from '../track/track.ts';
 import type { Car } from './car.ts';
+import { planFor } from '../track/racingLine.ts';
 import { maxBraking, maxLateral } from './envelope.ts';
 import { inverseSlipCurve } from './tire.ts';
 
@@ -16,6 +17,8 @@ export class LineDriver {
   pace = 1;
   /** Sideways shift from the racing line, metres left. Used to pass and defend. */
   offset = 0;
+  /** Speed limit set by traffic, m/s. */
+  cap = Infinity;
   /** Extra room kept inside the road edge when shifted. */
   edgeMargin = 1.2;
 
@@ -31,9 +34,15 @@ export class LineDriver {
     return clamp(this.track.line.offset[i] + this.offset, -room, room);
   }
 
+  /** Planned speed and acceleration at a track sample. */
+  planAt(i: number, car: Car): { speed: number; accel: number } {
+    const p = planFor(this.track.line, i, this.track.cl.ds, car.forwardSpeed);
+    return { speed: p.speed * this.pace, accel: p.accel };
+  }
+
   drive(car: Car): void {
     const { track, cfg } = this;
-    const { cl, line } = track;
+    const { cl } = track;
     const inputs = car.inputs;
     const v = Math.max(car.forwardSpeed, 0);
     const s = car.pose.s;
@@ -61,10 +70,13 @@ export class LineDriver {
 
     // --- Speed: follow the plan, with its own acceleration as feed-forward.
     const ahead = track.indexAt(s + v * 0.045);
-    const target = line.speed[ahead] * this.pace;
-    const plan = line.accel[ahead];
+    const p = this.planAt(ahead, car);
+    const held = this.cap < p.speed;
+    const target = held ? this.cap : p.speed;
+    const plan = held ? Math.min(p.accel, 0) : p.accel;
     const error = target - v;
-    if (plan < -1.5 || error < -1.2) {
+    // Well below a braking plan, after an incident say, there is still speed to pick up first.
+    if ((plan < -1.5 && error < 4) || error < -1.2) {
       const ff = plan < 0 ? (-plan / maxBraking(cfg, v)) * 0.92 : 0;
       inputs.brake = saturate(ff * saturate(1 - error * 0.35) - error * cfg.driver.brakeGain);
       inputs.throttle = 0;
@@ -79,7 +91,7 @@ export class LineDriver {
     if (car.offTrack && v > 25) inputs.throttle = Math.min(inputs.throttle, 0.35);
 
     // --- Hybrid and DRS.
-    const next = line.speed[track.indexAt(s + 60)];
+    const next = this.planAt(track.indexAt(s + 60), car).speed;
     inputs.ers = inputs.throttle > 0.95 && v > 45 && next > v - 2 && car.ersCharge > cfg.ers.capacity * 0.08;
     const zone = car.drsZone;
     if (zone >= 0 && car.drsEligible && !car.drsOpen && inputs.throttle > 0.9) {

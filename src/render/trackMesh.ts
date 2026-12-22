@@ -170,8 +170,7 @@ export function buildTrackMesh(track: Track, t: Theme): THREE.Group {
   if (startLine) add(startLine, checker);
   const slots: THREE.BufferGeometry[] = [];
   for (let k = 0; k < 10; k++) {
-    const s = track.length - 8 - k * 8;
-    const d = k % 2 === 0 ? 3 : -3;
+    const { s, d } = track.gridSlot(k);
     for (const [dx, dz, lx, lz] of [[0, 0, 2.3, 0.14], [1.08, -0.7, 0.14, 1.4], [-1.08, -0.7, 0.14, 1.4]] as const) {
       const p = track.position(s + dz, d + dx);
       const g = new THREE.PlaneGeometry(lx, lz).rotateX(-Math.PI / 2).rotateY(p.heading).translate(p.x, p.y + 0.007, p.z);

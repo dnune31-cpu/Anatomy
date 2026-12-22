@@ -197,6 +197,11 @@ export class Track {
     return Math.floor(mod(s, this.length) / this.cl.ds) % this.n;
   }
 
+  /** Front line of a grid box, counted from pole at 0. */
+  gridSlot(k: number): { s: number; d: number } {
+    return { s: this.length - 8 - k * 8, d: k % 2 === 0 ? 3 : -3 };
+  }
+
   drsZoneAt(s: number): number {
     return this.drsZones.findIndex((z) => mod(s - z.start, this.length) < mod(z.end - z.start, this.length));
   }

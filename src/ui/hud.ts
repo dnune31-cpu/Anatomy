@@ -2,6 +2,7 @@ import { CONFIG } from '../config.ts';
 import { formatTime } from '../core/lapTimer.ts';
 import { clamp } from '../core/math.ts';
 import type { Car } from '../physics/car.ts';
+import type { ToastKind } from '../race/session.ts';
 import './hud.css';
 
 export interface BoardRow {
@@ -10,23 +11,30 @@ export interface BoardRow {
   color: string;
   gap: string;
   player?: boolean;
+  /** Penalty, 'DRS' while open, or 'flag' once finished. */
+  note?: string;
 }
 
 export interface HudData {
+  title: string;
   lapLabel: string;
   board: BoardRow[] | null;
   current: number;
   best: number | null;
   last: number | null;
+  lastValid: boolean;
   valid: boolean;
   /** Sector times with a rating: personal best, slower, or running. */
   sectors: { time: number | null; state: 'best' | 'slow' | 'live' | 'none' }[] | null;
   delta: number | null;
+  position: { place: number; of: number; moved: number } | null;
+  /** Start lights lit, 0 to 5. Null once the race is on. */
+  lights: number | null;
 }
 
 const SEGMENTS = 15;
 
-/** The on-screen display. One structure, dressed by a stylesheet per visual direction. */
+/** The on-screen display. */
 export class Hud {
   readonly root = document.createElement('div');
   private readonly el: Record<string, HTMLElement> = {};
@@ -34,19 +42,18 @@ export class Hud {
   private boardKey = '';
   private cache: Record<string, string> = {};
 
-  constructor(parent: HTMLElement, style: string) {
+  constructor(parent: HTMLElement) {
     this.root.className = 'hud';
-    this.root.dataset.style = style;
     this.root.innerHTML = `
       <section class="board" data-k="board">
-        <header><span class="lapword">Lap</span><b data-k="lap"></b></header>
+        <header><span data-k="title"></span><b data-k="lap"></b></header>
         <ol data-k="rows"></ol>
       </section>
       <section class="timing" data-k="timing">
         <div class="now"><span>Lap time</span><b data-k="current"></b></div>
         <div class="delta" data-k="delta"></div>
         <div class="sectors" data-k="sectors"></div>
-        <div class="ref"><span>Last</span><b data-k="last"></b></div>
+        <div class="ref" data-k="lastRow"><span>Last</span><b data-k="last"></b></div>
         <div class="ref"><span>Best</span><b data-k="best"></b></div>
       </section>
       <section class="cluster">
@@ -54,8 +61,11 @@ export class Hud {
         <div class="gear" data-k="gear"></div>
         <div class="speed"><b data-k="speed"></b><span>km/h</span></div>
         <div class="drs" data-k="drs">DRS</div>
+        <div class="wing" data-k="wing" hidden></div>
         <div class="ers" data-k="ers"><span>ERS</span><i><em data-k="charge"></em></i><b data-k="pct"></b></div>
       </section>
+      <div class="place" data-k="place" hidden><b data-k="placeNo"></b><span data-k="placeOf"></span></div>
+      <div class="lights" data-k="lights" hidden>${'<i></i>'.repeat(5)}</div>
       <p class="toast" data-k="toast" role="status"></p>`;
     this.root.querySelectorAll<HTMLElement>('[data-k]').forEach((e) => (this.el[e.dataset.k!] = e));
     for (let i = 0; i < SEGMENTS; i++) {
@@ -68,17 +78,10 @@ export class Hud {
     parent.append(this.root);
   }
 
-  set style(name: string) {
-    this.root.dataset.style = name;
-  }
-
-  setColors(vars: Record<string, string>): void {
-    for (const [k, v] of Object.entries(vars)) this.root.style.setProperty(`--${k}`, v);
-  }
-
-  toast(text: string): void {
+  toast(text: string, kind: ToastKind = 'info'): void {
     const t = this.el.toast;
     t.textContent = text;
+    t.dataset.kind = kind;
     t.classList.remove('show');
     void t.offsetWidth;
     t.classList.add('show');
@@ -87,7 +90,24 @@ export class Hud {
   update(car: Car, d: HudData): void {
     this.text('gear', car.gear < 0 ? 'R' : String(car.gear));
     this.text('speed', String(Math.round(car.kmh)));
+    this.text('title', d.title);
     this.text('lap', d.lapLabel);
+    this.flag(this.el.lastRow, 'void', !d.lastValid, 'lastValid');
+    this.el.place.hidden = !d.position;
+    if (d.position) {
+      this.text('placeNo', `P${d.position.place}`);
+      this.text('placeOf', `of ${d.position.of}`);
+      if (d.position.moved !== 0) {
+        this.el.place.classList.remove('gain', 'loss');
+        void this.el.place.offsetWidth;
+        this.el.place.classList.add(d.position.moved > 0 ? 'gain' : 'loss');
+      }
+    }
+    this.el.lights.hidden = d.lights === null;
+    if (d.lights !== null) [...this.el.lights.children].forEach((e, i) => this.flag(e as HTMLElement, 'on', i < d.lights!, `l${i}`));
+    const wing = Math.round(car.frontWing * 100);
+    this.el.wing.hidden = wing > 97;
+    if (wing <= 97) this.text('wing', wing < 5 ? 'Front wing lost' : `Front wing ${wing}%`);
     this.text('current', formatTime(d.current));
     this.text('last', formatTime(d.last));
     this.text('best', formatTime(d.best));
@@ -102,7 +122,7 @@ export class Hud {
     this.attr(this.el.ers, 'state', car.ersDeploying ? 'deploy' : car.ersHarvesting ? 'harvest' : 'idle');
     this.flag(this.el.timing, 'invalid', !d.valid, 'invalid');
 
-    this.el.board.hidden = !d.board;
+    this.el.rows.hidden = !d.board;
     if (d.board) {
       const key = JSON.stringify(d.board);
       if (key !== this.boardKey) {
@@ -111,7 +131,8 @@ export class Hud {
           const li = document.createElement('li');
           if (r.player) li.className = 'you';
           li.style.setProperty('--team', r.color);
-          for (const [c, v] of [['pos', String(r.position)], ['code', r.code], ['gap', r.gap]]) {
+          if (r.note === 'flag') li.classList.add('done');
+          for (const [c, v] of [['pos', String(r.position)], ['code', r.code], ['note', r.note === 'flag' ? '' : (r.note ?? '')], ['gap', r.gap]]) {
             const s = document.createElement('span');
             s.className = c;
             s.textContent = v;

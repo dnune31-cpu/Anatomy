@@ -14,6 +14,8 @@ export interface RacingLine {
   speed: Float64Array;
   /** Planned longitudinal acceleration, m/s^2. */
   accel: Float64Array;
+  /** Fastest speed from which the corners ahead can still be made, however it was reached, m/s. */
+  ceiling: Float64Array;
 }
 
 /**
@@ -72,7 +74,11 @@ export function buildRacingLine(
   grade: Float64Array,
   cfg: Config,
 ): RacingLine {
-  const offset = solveOffsets(cl, halfWidth, cfg.racingLine.margin);
+  return buildLine(cl, solveOffsets(cl, halfWidth, cfg.racingLine.margin), grade, cfg);
+}
+
+/** Any path along the road, given its offset from the centreline, with a speed plan. */
+export function buildLine(cl: Centreline, offset: Float64Array, grade: Float64Array, cfg: Config): RacingLine {
   const n = cl.n;
   const x = new Float64Array(n);
   const z = new Float64Array(n);
@@ -99,9 +105,21 @@ export function buildRacingLine(
     curvature: smoothClosed(curvature, 2),
     speed: new Float64Array(n),
     accel: new Float64Array(n),
+    ceiling: new Float64Array(n),
   };
   planSpeed(line, cl.ds, grade, cfg);
   return line;
+}
+
+/**
+ * Plan at a sample for a car doing `v`. A tow, DRS or the battery can carry a car past the
+ * planned top speed; from there only the next braking point matters.
+ */
+export function planFor(line: RacingLine, i: number, ds: number, v: number): { speed: number; accel: number } {
+  if (v < 55 || v < line.speed[i] - 1) return { speed: line.speed[i], accel: line.accel[i] };
+  const a = line.ceiling[i];
+  const b = line.ceiling[(i + 1) % line.ceiling.length];
+  return { speed: a, accel: (b * b - a * a) / (2 * ds) };
 }
 
 /** Corner limits first, then a backward pass for braking and a forward pass for traction. */
@@ -119,13 +137,18 @@ export function planSpeed(line: RacingLine, ds: number, grade: Float64Array, cfg
     const used = clamp((speed / corner[i]) ** 2, 0, 1);
     return corner[i] >= 97.9 && Math.abs(line.curvature[i]) < 1e-4 ? 1 : Math.sqrt(1 - used * used * 0.97);
   };
-  for (let pass = 0; pass < 2; pass++) {
+  const back = (u: Float64Array) => {
     for (let k = 2 * n - 1; k >= 0; k--) {
       const i = k % n;
       const j = (i + 1) % n;
-      const a = maxBraking(cfg, v[j]) * r.brakingUse * spare(j, v[j]) + cfg.sim.gravity * grade[j];
-      v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * Math.max(a, 0.5) * ds));
+      const a = maxBraking(cfg, u[j]) * r.brakingUse * spare(j, u[j]) + cfg.sim.gravity * grade[j];
+      u[i] = Math.min(u[i], Math.sqrt(u[j] * u[j] + 2 * Math.max(a, 0.5) * ds));
     }
+  };
+  line.ceiling.set(corner);
+  back(line.ceiling);
+  for (let pass = 0; pass < 2; pass++) {
+    back(v);
     for (let k = 0; k < 2 * n; k++) {
       const i = k % n;
       const j = (i + 1) % n;

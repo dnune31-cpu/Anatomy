@@ -89,6 +89,8 @@ export class Car {
   readonly cfg: Config;
   readonly assists: CarAssists;
   readonly inputs: CarInputs = newInputs();
+  /** Held on the grid: brakes locked on, clutch open, first gear selected. */
+  hold = false;
 
   // Planar motion in world space.
   x = 0;
@@ -205,6 +207,11 @@ export class Car {
   }
   get offTrack(): boolean {
     return this.wheels.every((w) => w.surface !== 'asphalt' && w.surface !== 'kerb');
+  }
+
+  /** All four wheels past the white line. Kerbs are outside the line. */
+  get beyondLimits(): boolean {
+    return this.wheels.every((w) => w.surface !== 'asphalt');
   }
 
   /** Put the car on the track, pointing along it, at a given speed. */
@@ -353,6 +360,16 @@ export class Car {
     };
   }
 
+  /** Shift the car after its step, for contact with another car. */
+  nudge(dx: number, dz: number, dvx: number, dvz: number, dYaw: number): void {
+    this.x += dx;
+    this.z += dz;
+    this.velX += dvx;
+    this.velZ += dvz;
+    this.yawRate += dYaw;
+    this.cur = this.capture();
+  }
+
   private wheelGround(w: Wheel): number {
     const sn = Math.sin(this.heading);
     const cs = Math.cos(this.heading);
@@ -426,6 +443,11 @@ export class Car {
     this.shiftTimer = Math.max(0, this.shiftTimer - dt);
     this.sinceShift += dt;
 
+    if (this.hold) {
+      this.gear = 1;
+      this.reverseHold = 0;
+      return;
+    }
     // Hold the brake at a standstill to select reverse.
     if (this.gear > 0 && Math.abs(v) < 0.8 && inputs.brake > 0.5 && inputs.throttle < 0.05) {
       this.reverseHold += dt;
@@ -543,8 +565,8 @@ export class Car {
 
     // --- Drive, engine braking and hybrid power
     const reverse = this.gear < 0;
-    const pedalGo = reverse ? inputs.brake : inputs.throttle;
-    const pedalStop = reverse ? inputs.throttle : inputs.brake;
+    const pedalGo = this.hold ? 0 : reverse ? inputs.brake : inputs.throttle;
+    const pedalStop = this.hold ? 1 : reverse ? inputs.throttle : inputs.brake;
     const ratio = this.ratio(this.gear);
     const rearOmega = (wheels[RL].omega + wheels[RR].omega) / 2;
     const engineOmega = Math.max((this.rpm * Math.PI) / 30, 100);

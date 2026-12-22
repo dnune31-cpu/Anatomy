@@ -14,6 +14,8 @@ export class PlayerInput {
   readonly keys = new Set<string>();
   readonly keyboard = new KeyboardSmoother();
   onAction: (a: Action) => void = () => {};
+  /** Set while a menu is open. Gets the pad's buttons instead of the car. */
+  menuPad: ((k: 'up' | 'down' | 'ok' | 'back') => void) | null = null;
   device: 'keyboard' | 'gamepad' = 'keyboard';
   private padSteer = 0;
   private padButtons: boolean[] = [];
@@ -21,7 +23,7 @@ export class PlayerInput {
 
   constructor(target: Window = window) {
     target.addEventListener('keydown', (e) => {
-      if ((e.target as HTMLElement | null)?.closest?.('input, select, textarea')) return;
+      if ((e.target as HTMLElement | null)?.closest?.('input, select, textarea, .menu') && e.code !== 'Escape') return;
       if (DRIVE_KEYS.has(e.code)) e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);
@@ -39,6 +41,13 @@ export class PlayerInput {
     });
     target.addEventListener('keyup', (e) => this.keys.delete(e.code));
     target.addEventListener('blur', () => this.keys.clear());
+  }
+
+  /** Drop everything held or queued. */
+  clear(): void {
+    this.keys.clear();
+    this.keyboard.reset();
+    this.pending = { up: false, down: false, drs: false };
   }
 
   /** Called once per physics step. */
@@ -87,6 +96,15 @@ export class PlayerInput {
     const pad = this.pad();
     if (!pad) return;
     const hit = (b: number) => (pad.buttons[b]?.pressed ?? false) && !this.padButtons[b];
+    const menu = this.menuPad;
+    if (menu) {
+      if (hit(12) || hit(14)) menu('up');
+      if (hit(13) || hit(15)) menu('down');
+      if (hit(0)) menu('ok');
+      if (hit(1)) menu('back');
+      this.padButtons = pad.buttons.map((b) => b.pressed);
+      return;
+    }
     if (hit(0)) this.pending.drs = true;
     if (hit(5)) this.pending.up = true;
     if (hit(4)) this.pending.down = true;

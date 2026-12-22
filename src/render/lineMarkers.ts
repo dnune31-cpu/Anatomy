@@ -57,7 +57,7 @@ export class LineMarkers {
       const s = mod((first + k) * cfg.markerSpacing, track.length);
       const i = track.indexAt(s);
       const dist = Math.max(1, mod(s - car.pose.s, track.length));
-      const plan = line.speed[i];
+      const plan = line.ceiling[i];
       const need = Math.max(0, (v * v - plan * plan) / (2 * Math.max(dist, 12))) / limit;
       if (need < cfg.yellowAt) this.c.copy(this.green).lerp(this.yellow, smoothstep(cfg.yellowAt * 0.4, cfg.yellowAt, need));
       else this.c.copy(this.yellow).lerp(this.red, smoothstep(cfg.yellowAt, cfg.redAt, need));

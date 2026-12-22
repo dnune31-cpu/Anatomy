@@ -80,6 +80,11 @@ export const CONFIG = {
     /** A destroyed front wing keeps this share of front downforce. */
     brokenWingFrontFactor: 0.45,
     brokenWingDragFactor: 1.06,
+    /** Drag saved right behind another car, and how far back the tow reaches, metres. */
+    slipstream: 0.24,
+    slipstreamReach: 75,
+    /** Front downforce lost close behind another car. */
+    dirtyAir: 0.09,
   },
 
   engine: {
@@ -211,6 +216,51 @@ export const CONFIG = {
     wingBreakSpeed: 14,
   },
 
+  contact: {
+    /** Body box used between cars. */
+    halfLength: 2.62,
+    halfWidth: 0.96,
+    /** Middle of the box ahead of the centre of gravity. */
+    centre: 0.33,
+    restitution: 0.12,
+    friction: 0.22,
+    /** Share of the real spin a knock gives. Below 1 keeps light touches survivable. */
+    spin: 0.35,
+    /** Closing speed that starts to damage the front wing, and that removes it, m/s. */
+    wingDamageSpeed: 5,
+    wingBreakSpeed: 18,
+  },
+
+  race: {
+    laps: 5,
+    cars: 10,
+    /** Lap from which DRS may be used. */
+    drsFromLap: 2,
+    jumpPenalty: 5,
+    /** Movement before the lights go out that counts as a jump start, metres. */
+    jumpDistance: 0.25,
+    lightInterval: 1,
+    /** Random hold with all five lights on, seconds. */
+    holdMin: 0.7,
+    holdMax: 2.6,
+  },
+
+  ai: {
+    /** Share of the ideal line's grip each level uses for cornering, braking and traction. */
+    easy: { lateral: 0.8, braking: 0.72, traction: 0.8, reaction: 0.42, defend: 0.35, mistakes: 1 },
+    medium: { lateral: 0.9, braking: 0.85, traction: 0.92, reaction: 0.3, defend: 0.7, mistakes: 0.6 },
+    hard: { lateral: 0.985, braking: 0.965, traction: 1, reaction: 0.22, defend: 1, mistakes: 0.25 },
+    /** Side-to-side spacing kept from a car alongside, centre to centre. */
+    sideGap: 2.45,
+    /** Bumper gap kept when following, metres plus seconds of speed. */
+    followBase: 1.6,
+    followTime: 0.09,
+    /** Closing time that makes a driver think about passing, seconds. */
+    passWindow: 2.4,
+    /** Fastest sideways move across the road, m/s. */
+    laneRate: 5.5,
+  },
+
   camera: {
     helmet: { up: 1.2, back: 0.5, pitch: -0.12, fov: 64 },
     cockpit: { up: 0.79, back: 0.06, pitch: -0.045, fov: 70 },
@@ -289,6 +339,9 @@ export const TUNING_RANGES: Record<string, [number, number, number]> = {
   'driver.mergeGrip': [0.3, 3, 0.05],
   'drs.openTime': [0.05, 0.6, 0.01],
   'drs.pressBuffer': [0, 1, 0.05],
+  'aero.slipstream': [0, 0.6, 0.01],
+  'aero.slipstreamReach': [20, 150, 5],
+  'aero.dirtyAir': [0, 0.4, 0.01],
   'aero.brokenWingFrontFactor': [0, 1, 0.01],
 
   'engine.power': [300_000, 900_000, 5_000],
@@ -341,6 +394,21 @@ export const TUNING_RANGES: Record<string, [number, number, number]> = {
   'walls.restitution': [0, 0.8, 0.01],
   'walls.friction': [0, 1, 0.01],
   'walls.wingDamageSpeed': [0, 20, 0.5],
+
+  'contact.restitution': [0, 0.8, 0.01],
+  'contact.spin': [0, 1, 0.05],
+  'contact.wingDamageSpeed': [0, 20, 0.5],
+
+  'ai.easy.lateral': [0.5, 1, 0.005],
+  'ai.easy.braking': [0.5, 1, 0.005],
+  'ai.medium.lateral': [0.5, 1, 0.005],
+  'ai.medium.braking': [0.5, 1, 0.005],
+  'ai.hard.lateral': [0.5, 1.05, 0.005],
+  'ai.hard.braking': [0.5, 1.05, 0.005],
+  'ai.sideGap': [2, 4, 0.05],
+  'ai.followBase': [0, 6, 0.1],
+  'ai.followTime': [0, 0.5, 0.01],
+  'ai.passWindow': [0.5, 6, 0.1],
 
   'camera.helmet.up': [0.7, 1.8, 0.01],
   'camera.helmet.back': [-0.5, 1.5, 0.01],
