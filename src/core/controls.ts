@@ -24,14 +24,15 @@ export class KeyboardSmoother {
     this.raw = this.steer = this.throttle = this.brake = 0;
   }
 
-  update(dt: number, k: KeyState, speed: number, cfg: Config): void {
+  update(dt: number, k: KeyState, speed: number, cfg: Config, assisted = true): void {
     const s = cfg.steering;
     const t = saturate((speed * 3.6) / 300);
     const target = (k.left ? 1 : 0) - (k.right ? 1 : 0);
-    const rise = dt / lerp(s.keyRiseSlow, s.keyRiseFast, t);
-    const back = dt / lerp(s.keyReturnSlow, s.keyReturnFast, t);
+    const calm = assisted ? 1 : s.keyUnassisted;
+    const rise = dt / calm / lerp(s.keyRiseSlow, s.keyRiseFast, t);
+    const back = dt / calm / lerp(s.keyReturnSlow, s.keyReturnFast, t);
     if (target === 0 || target * this.raw < 0) {
-      this.raw = approach(this.raw, 0, back);
+      this.raw = approach(this.raw, 0, target === 0 ? back : back * (assisted ? s.keyReverse : 1));
       if (this.raw === 0 && target !== 0) this.raw = target * rise * 0.5;
     } else {
       this.raw = approach(this.raw, target, rise);

@@ -112,7 +112,7 @@ function keyHold(kmh: number, keys: Partial<KeyState>, assists: Partial<CarAssis
   const ks = new KeyboardSmoother();
   const k: KeyState = { left: false, right: false, up: true, down: false };
   for (let t = 0; t < 0.4; t += DT) {
-    ks.update(DT, k, car.speed, CONFIG);
+    ks.update(DT, k, car.speed, CONFIG, car.assists.steering);
     Object.assign(car.inputs, { throttle: ks.throttle, brake: ks.brake, steer: ks.steer });
     car.step(DT);
   }
@@ -121,7 +121,7 @@ function keyHold(kmh: number, keys: Partial<KeyState>, assists: Partial<CarAssis
   let maxSlide = 0;
   const lat: number[] = [];
   for (let t = 0; t < seconds; t += DT) {
-    ks.update(DT, k, car.speed, CONFIG);
+    ks.update(DT, k, car.speed, CONFIG, car.assists.steering);
     Object.assign(car.inputs, { throttle: ks.throttle, brake: ks.brake, steer: ks.steer });
     car.step(DT);
     lat.push(Math.abs(car.gLat));
@@ -225,7 +225,7 @@ for (const [label, a] of [['assists on', {}], ['steering assist off', { steering
     for (let t = 0; t < 3.5; t += DT) {
       const phase = Math.floor(t / 0.45);
       const k: KeyState = { left: phase === 0 || phase === 2, right: phase === 1, up: true, down: false };
-      ks.update(DT, k, car.speed, CONFIG);
+      ks.update(DT, k, car.speed, CONFIG, car.assists.steering);
       Object.assign(car.inputs, { throttle: ks.throttle, brake: ks.brake, steer: ks.steer });
       car.step(DT);
       slide = Math.max(slide, Math.abs(Math.atan2(car.lateralSpeed, Math.abs(car.forwardSpeed))));
@@ -267,7 +267,7 @@ function keyboardBot(assists: Partial<CarAssists>, pace: number) {
       if (!car.assists.tractionControl && Math.max(car.wheels[2].rho, car.wheels[3].rho) > 1.25) k.up = false;
       if (!car.assists.abs && Math.min(...car.wheels.map((w) => w.slipRatio)) < -0.3) k.down = false;
     }
-    ks.update(DT, k, v, CONFIG);
+    ks.update(DT, k, v, CONFIG, car.assists.steering);
     Object.assign(car.inputs, { throttle: ks.throttle, brake: ks.brake, steer: ks.steer, ers: k.up && v > 45 });
     if (car.drsZone >= 0 && !car.drsOpen && k.up) car.inputs.toggleDrs = true;
     step();

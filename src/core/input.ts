@@ -60,7 +60,7 @@ export class PlayerInput {
       right: held('KeyD', 'ArrowRight'),
       up: held('KeyW', 'ArrowUp'),
       down: held('KeyS', 'ArrowDown'),
-    }, speed, CONFIG);
+    }, speed, CONFIG, car.assists.steering);
     const i = car.inputs;
     i.steerAngle = undefined;
     i.throttle = this.keyboard.throttle;

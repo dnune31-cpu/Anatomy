@@ -176,13 +176,17 @@ export const CONFIG = {
     /** How far beyond the grip-limited angle full lock reaches, as a share of peak slip. */
     slipMargin: 0.5,
     /** Seconds from centre to full lock on a keyboard, at rest and at 300 km/h. */
-    keyRiseSlow: 0.16,
-    keyRiseFast: 0.42,
+    keyRiseSlow: 0.11,
+    keyRiseFast: 0.28,
     /** Seconds from full lock back to centre. */
-    keyReturnSlow: 0.11,
-    keyReturnFast: 0.2,
+    keyReturnSlow: 0.09,
+    keyReturnFast: 0.15,
+    /** How much faster the wheel unwinds when the opposite key is pressed. */
+    keyReverse: 2,
+    /** All the times above stretch by this with the steering assist off, when nothing catches a slide. */
+    keyUnassisted: 1.5,
     /** 0 = linear, 1 = cubic. Makes short taps finer. */
-    keyExpo: 0.35,
+    keyExpo: 0.45,
     padExpo: 0.45,
     padDeadzone: 0.08,
     padResponse: 0.045,
@@ -282,7 +286,7 @@ export const CONFIG = {
     /** Degrees added at 330 km/h. */
     speedFov: 9,
     /** Look into the corner, radians per rad/s of yaw rate. */
-    lookIntoCorner: 0.09,
+    lookIntoCorner: 0.13,
     shake: true,
     shakeKerb: 0.6,
     shakeSpeed: 0.35,
@@ -386,6 +390,8 @@ export const TUNING_RANGES: Record<string, [number, number, number]> = {
   'steering.keyRiseFast': [0.03, 1.2, 0.01],
   'steering.keyReturnSlow': [0.03, 1, 0.01],
   'steering.keyReturnFast': [0.03, 1, 0.01],
+  'steering.keyReverse': [1, 4, 0.1],
+  'steering.keyUnassisted': [0.5, 3, 0.05],
   'steering.keyExpo': [0, 1, 0.01],
   'steering.padExpo': [0, 1, 0.01],
   'steering.padResponse': [0, 0.3, 0.005],
