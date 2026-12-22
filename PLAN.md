@@ -60,10 +60,13 @@ Run `npm run measure` for the handling numbers and `npm run verify` for the brow
 - [x] **e. Final art, light, effects and audio.** Sculpted hands and overalls, baked shading, trees, grass, crowd, smoke, sparks, dust, skid marks, bloom, and all sound synthesised with the Web Audio API.
 - [x] **f. Performance and polish.** Simpler distant cars and crowds, merged track meshes, adaptive resolution, loading and error messages, full race checks.
 
+## Handling feedback
+
+Turning felt stiff on the first drive. Grip was not the cause: the car already used all of it. Keyboard steering now builds faster, unwinds twice as fast when the opposite key is pressed, and the view leans further into corners. The owner says it feels right. With the steering assist off the calmer timing stays, because a quick flick would spin the car.
+
 ## Still open
 
 - **A frame rate figure.** Medium was reported smooth on a real laptop, without a number or a resolution. "Hold 60 fps" may have lowered the resolution to get there; the pause menu shows both. The build machine only has software rendering, at about 1 frame per second. Draw cost at 1080p in a full race is about 330 draw calls and 0.5 million triangles on low, 540 and 1.0 million on medium, 680 and 1.5 million on high.
 - **Reference images.** See above.
 - **Sound by ear.** Pitch, level and clipping were checked by measurement. Nobody has listened to the mix yet. Levels are in the `audio` section of `src/config.ts`.
-- **Handling feedback.** The numbers meet the targets. How it feels is for a person to judge.
 - **Obsidian.** Not connected, so this file is the record.
