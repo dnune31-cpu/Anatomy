@@ -120,6 +120,16 @@ export class Mixer {
     }
     this.shots = { hitA: buffer('hitA'), hitB: buffer('hitB'), up: buffer('up'), down: buffer('down'), light: buffer('light'), go: buffer('go') };
     this.bus = squash;
+    this.meter = new AnalyserNode(ctx, { fftSize: 2048 });
+    squash.connect(this.meter);
+  }
+
+  private readonly meter: AnalyserNode;
+  /** How loud the last few hundredths of a second were, 0 to 1. */
+  level(): number {
+    const d = new Float32Array(this.meter.fftSize);
+    this.meter.getFloatTimeDomainData(d);
+    return Math.sqrt(d.reduce((s, v) => s + v * v, 0) / d.length);
   }
 
   private readonly bus: AudioNode;

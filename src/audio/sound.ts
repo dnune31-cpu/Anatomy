@@ -58,6 +58,11 @@ export class Sound {
     this.mixer?.setVolume(v);
   }
 
+  /** For checks: whether sound is running, and how loud the mix is before the volume setting. */
+  meter(): { state: string; level: number } {
+    return { state: this.ctx?.state ?? 'none', level: this.mixer?.level() ?? 0 };
+  }
+
   light(go = false): void {
     this.mixer?.light(go);
   }

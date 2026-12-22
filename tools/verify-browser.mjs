@@ -78,6 +78,12 @@ async function controls() {
   const hr = await g(page, () => __game.car.heading);
   await page.keyboard.up('ArrowRight');
   check('A steers left and right arrow steers right', hl > h0 + 0.02 && hr < hl - 0.02, `${f(((hl - h0) * 180) / Math.PI)}°, then ${f(((hr - hl) * 180) / Math.PI)}°`);
+  // Freezing pauses the game, and pausing silences it, so listen while it runs.
+  await g(page, () => __game.freeze(false));
+  await page.waitForTimeout(900);
+  const loud = await g(page, () => __game.game.sound.meter());
+  await g(page, () => __game.freeze());
+  check('The engine can be heard after a key press', loud.state === 'running' && loud.level > 0.02 && loud.level < 0.7, `sound ${loud.state}, level ${f(loud.level, 2)}`);
   await page.keyboard.up('KeyW');
 
   await g(page, () => __game.teleport(4200, 250));
@@ -150,11 +156,12 @@ async function controls() {
   await page.waitForTimeout(400);
   const p1 = (await state()).time;
   const menu = await page.isVisible('[data-act=resume]');
+  const quiet = await g(page, () => __game.game.sound.meter().state);
   if (shots) await page.screenshot({ path: `${shots}/pause.png`, timeout: 60000 });
   await page.keyboard.press('Escape');
   await page.waitForTimeout(800);
   const p2 = (await state()).time;
-  check('Esc pauses and resumes', p0 === p1 && menu && p2 > p1);
+  check('Esc pauses the race and its sound, then resumes', p0 === p1 && menu && quiet === 'suspended' && p2 > p1, `sound ${quiet} while paused`);
   await page.keyboard.press('F2');
   check('F2 opens the tuning panel', await page.isVisible('.lil-gui'));
   check('No page or console errors (controls)', page.problems.length === 0, page.problems[0] ?? '');
