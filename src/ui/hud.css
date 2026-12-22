@@ -1,0 +1,74 @@
+/* Sizes are in em on a root that scales with the window, so the HUD keeps its proportions. */
+.hud {
+  position: absolute; inset: 0; pointer-events: none; user-select: none;
+  font-size: calc(min(100vh / 1080, 100vw / 1500) * 16);
+  font-variant-numeric: tabular-nums; line-height: 1; color: #fff;
+}
+.hud [hidden] { display: none !important; }
+.hud section { position: absolute; isolation: isolate; }
+.hud ol { list-style: none; margin: 0; padding: 0; }
+.hud b, .hud i, .hud em { font-style: normal; font-weight: inherit; }
+.hud .board { left: 2.2em; top: 2.2em; }
+.hud .timing { right: 2.2em; top: 2.2em; }
+.hud .cluster { right: 2.2em; bottom: 2.2em; }
+.hud li { display: grid; align-items: center; }
+.hud .toast { position: absolute; left: 50%; top: 14%; translate: -50% 0; margin: 0; opacity: 0; }
+.hud .toast.show { animation: toast 2.4s both; }
+@keyframes toast { 0% { opacity: 0; transform: translateY(-.4em) } 8%, 72% { opacity: 1; transform: none } 100% { opacity: 0 } }
+
+/* A printed timing sheet: ivory paper, ink, tile colours. */
+.hud.hud { font-family: "Archivo Narrow", "Arial Narrow", sans-serif; --paper: #f6efdff2; --ink: #211d1a; --second: #b8432a; --accent: #0f5c5c; --rule: #211d1a26; color: var(--ink); }
+.hud section { background: var(--paper); }
+.hud .board { width: 16.5em; border-top: .32em solid var(--second); }
+.hud .board header { display: flex; justify-content: space-between; align-items: baseline; padding: .7em .9em .6em; border-bottom: 1px solid var(--ink); }
+.hud .board header b { font-size: 1.7em; font-weight: 700; }
+.hud li { grid-template-columns: 1.9em 3.2em 2.3em 1fr; height: 2.05em; padding: 0 .9em; border-bottom: 1px solid var(--rule); position: relative; }
+.hud li::before { content: ""; position: absolute; left: 2.62em; width: 0; height: 0; border-left: .36em solid transparent; border-right: .36em solid transparent; border-bottom: .64em solid var(--team); }
+.hud li .code { padding-left: .6em; font-weight: 700; font-size: 1.12em; }
+.hud li .gap { text-align: right; }
+.hud li.you { background: var(--second); color: #fff; }
+.hud li.you::before { border-bottom-color: #fff; }
+.hud .timing { width: 17em; padding: .8em .95em .7em; border-top: .32em solid var(--accent); display: grid; grid-template-columns: 1fr 1fr; gap: .5em .8em; }
+.hud .now { grid-column: 1 / -1; display: grid; }
+.hud .now b { font-size: 2.9em; font-weight: 700; letter-spacing: -.02em; }
+.hud .delta { grid-column: 1 / -1; font-size: 1.35em; font-weight: 700; padding: .28em .5em; color: #fff; background: var(--accent); }
+.hud .delta[data-state=down] { background: var(--second); }
+.hud .sectors { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); border-block: 1px solid var(--rule); }
+.hud .sectors div { display: grid; gap: .25em; padding: .45em 0; }
+.hud .sectors b { font-weight: 700; font-size: 1.1em; }
+.hud .sectors [data-state=best] b { color: var(--accent); }
+.hud .sectors [data-state=slow] b { color: var(--second); }
+.hud .ref { grid-column: 1 / -1; display: flex; justify-content: space-between; }
+.hud .ref b { font-weight: 700; }
+.hud .cluster { display: grid; grid-template-columns: 7.2em 9.6em; grid-template-areas: "rpm rpm" "gear speed" "gear ers" "drs ers"; width: 16.8em; }
+.hud .rpm { grid-area: rpm; display: grid; grid-template-columns: repeat(15, 1fr); height: 1.25em; gap: 2px; padding: 3px; background: var(--ink); }
+.hud .rpm i { clip-path: polygon(50% 0, 100% 100%, 0 100%); background: #5a514a; }
+.hud .rpm i:nth-child(even) { clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.hud .rpm i.on[data-band=low] { background: #f6efdf; } .hud .rpm i.on[data-band=mid] { background: #e8b23a; } .hud .rpm i.on[data-band=high] { background: #ff5a3a; }
+.hud .gear { grid-area: gear; background: var(--second); color: #fff; font-size: 6em; font-weight: 700; display: grid; place-items: center; height: 1.1em; }
+.hud .speed { grid-area: speed; padding: .55em .8em 0; display: flex; align-items: baseline; gap: .4em; }
+.hud .speed b { font-size: 3.7em; font-weight: 700; letter-spacing: -.03em; }
+.hud .drs { grid-area: drs; font-size: 1.25em; font-weight: 700; display: grid; place-items: center; height: 2em; border-top: 1px solid var(--rule); color: #211d1a66; }
+.hud .drs[data-state=ready] { color: var(--accent); box-shadow: inset 0 0 0 .16em var(--accent); } .hud .drs[data-state=open] { background: var(--accent); color: #fff; }
+.hud .ers { grid-area: ers; align-self: end; padding: 0 .9em .8em; display: grid; grid-template-columns: 1fr auto; gap: .35em; }
+.hud .ers i { grid-row: 2; grid-column: 1 / -1; height: .85em; background: #211d1a22; } .hud .ers b { grid-row: 1; grid-column: 2; font-weight: 700; }
+.hud .ers em { display: block; height: 100%; width: calc(var(--v) * 100%); background: var(--accent); }
+.hud .ers[data-state=deploy] em { background: var(--second); }
+.hud .toast { background: var(--ink); color: #f6efdf; padding: .6em 1.1em; font-size: 1.3em; }
+
+.hud li .note { font-size: .78em; font-weight: 700; color: var(--accent); }
+.hud li.you .note { color: #fff; }
+.hud li.done .pos::after { content: ""; display: inline-block; width: .5em; height: .5em; margin-left: .25em; background: conic-gradient(var(--ink) 25%, #fff 0 50%, var(--ink) 0 75%, #fff 0); }
+.hud .timing.invalid .now b { text-decoration: line-through; text-decoration-thickness: .06em; color: #8a3a2a; }
+.hud .ref.void b { text-decoration: line-through; opacity: .55; }
+.hud .wing { position: absolute; left: 0; right: 0; bottom: calc(100% + .5em); background: var(--second); color: #fff; font-weight: 700; font-size: 1.1em; padding: .4em .7em; text-align: center; }
+.hud .place { position: absolute; left: 2.2em; bottom: 2.2em; background: var(--paper); border-top: .32em solid var(--accent); padding: .35em .9em .45em; display: flex; align-items: baseline; gap: .45em; }
+.hud .place b { font-size: 4.2em; font-weight: 700; letter-spacing: -.03em; } .hud .place span { font-size: 1.2em; }
+.hud .place.gain { animation: gain 1.2s; } .hud .place.loss { animation: loss 1.2s; }
+@keyframes gain { 0%, 40% { background: var(--accent); color: #fff } } @keyframes loss { 0%, 40% { background: var(--second); color: #fff } }
+/* Start lights: five tiles that fill as the lamps on the gantry do. */
+.hud .lights { position: absolute; left: 50%; top: 15%; translate: -50% 0; display: flex; gap: .5em; padding: .6em; background: var(--ink); }
+.hud .lights i { width: 3.4em; height: 3.4em; border-radius: 50%; background: #3b3430; }
+.hud .lights i.on { background: radial-gradient(circle at 50% 45%, #ff7a5a, #e3230f 60%); }
+.hud .toast { translate: -50% 0; font-weight: 700; white-space: nowrap; }
+.hud .toast[data-kind=good] { background: var(--accent); color: #fff; } .hud .toast[data-kind=bad] { background: var(--second); color: #fff; }
