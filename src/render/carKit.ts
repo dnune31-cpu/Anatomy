@@ -3,6 +3,8 @@ import { CONFIG } from '../config.ts';
 import {
   loft, panel, PartBuilder, roundedBox, strut, tube, wing, type PartGeometry, type Section, type V3,
 } from './geom.ts';
+import { bakeOcclusion, type Placed } from './occlusion.ts';
+import { leftHand, sleeve, strap } from './sculpt.ts';
 
 const TAIL = -2.45;
 const NOSE = 2.98;
@@ -20,7 +22,7 @@ export const WHEELS = ['wheelFL', 'wheelFR', 'wheelRL', 'wheelRR'] as const;
  */
 export type PartName =
   | 'chassis' | 'driver' | 'helmet' | 'frontWing' | 'drs' | (typeof WHEELS)[number] | 'ductL' | 'ductR'
-  | 'steering' | 'handL' | 'handR' | 'arm' | 'glassL' | 'glassR';
+  | 'steering' | 'handL' | 'handR' | 'handFarL' | 'handFarR' | 'arm' | 'glassL' | 'glassR';
 export type CarKit = Record<PartName, PartGeometry[]>;
 
 /** Where the moving parts hang, metres. */
@@ -31,7 +33,7 @@ export const PIVOT = {
   helmet: [0, 0.76, -0.24] as V3,
   mirror: [0.64, 0.85, 0.62] as V3,
   shoulder: [0.225, 0.545, -0.12] as V3,
-  wrist: [0.193, -0.042, -0.084] as V3,
+  wrist: [0.196, 0.029, -0.113] as V3,
 };
 
 /** Rounded glass whose texture covers one half of the rear view, already flipped. */
@@ -57,11 +59,32 @@ function mirrorGlass(side: 1 | -1): THREE.BufferGeometry {
   return g;
 }
 
-/** The car built in code. Used on its own, and whenever the modelled car cannot be loaded. */
+/** Bake soft shading into every part, with each one where it sits on the finished car. */
+function shade(kit: CarKit): void {
+  const at = (...p: V3) => new THREE.Matrix4().makeTranslation(...p);
+  const wheel = new THREE.Matrix4().makeRotationX(PIVOT.steeringTilt).setPosition(...PIVOT.steering);
+  const put = (name: PartName, matrix = new THREE.Matrix4()): Placed[] => kit[name].map((p) => ({ geometry: p.geometry, matrix }));
+  const arm = (s: number) => {
+    const from = new THREE.Vector3(s * PIVOT.shoulder[0], PIVOT.shoulder[1], PIVOT.shoulder[2]);
+    const to = new THREE.Vector3(s * PIVOT.wrist[0], PIVOT.wrist[1], PIVOT.wrist[2]).applyMatrix4(wheel).sub(from);
+    const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().normalize());
+    return new THREE.Matrix4().compose(from.addScaledVector(to, 0.5), turn, new THREE.Vector3(1, to.length(), 1));
+  };
+  // Close work first: finger against finger, hand against wheel.
+  bakeOcclusion([...put('steering'), ...put('handL'), ...put('handR')], 0.0042, 0.055);
+  bakeOcclusion([
+    ...put('chassis'), ...put('driver'), ...put('frontWing'), ...put('drs', at(...PIVOT.drs)), ...put('helmet', at(...PIVOT.helmet)),
+    ...put('steering', wheel), ...put('handL', wheel), ...put('handR', wheel), ...put('arm', arm(1)),
+    ...put('ductL', at(CONFIG.chassis.trackFront / 2, R, FRONT)), ...put('ductR', at(-CONFIG.chassis.trackFront / 2, R, FRONT)),
+  ]);
+  for (const name of [...WHEELS, 'handFarL', 'handFarR'] as const) bakeOcclusion(put(name), 0.02, 0.2);
+}
+
+/** The car built in code from sections, wings and struts. */
 export function proceduralKit(): CarKit {
   const kit: Partial<CarKit> = {};
-  const [paint, base, second, accent, halo, black, carbon, metal, cloth, gloveMat, palmMat, rubber, cover2, shell] = [
-    'paint', 'base', 'second', 'accent', 'halo', 'black', 'carbon', 'metal', 'cloth', 'glove', 'palm', 'rubber', 'rim', 'shell',
+  const [paint, base, second, accent, halo, black, carbon, metal, cloth, palmMat, rubber, cover2, shell] = [
+    'paint', 'base', 'second', 'accent', 'halo', 'black', 'carbon', 'metal', 'cloth', 'palm', 'rubber', 'rim', 'shell',
   ];
 
   // ------------------------------------------------------------ chassis
@@ -310,25 +333,21 @@ export function proceduralKit(): CarKit {
   dial(-0.055, -0.052, 0.0125, '#c9ccd0');
   kit.steering = sw.build();
 
-  for (const s of [1, -1]) {
-    const hb = new PartBuilder();
-    // Fingers curl round the grip, away from the driver, with the thumb on the face.
-    for (let k = 0; k < 4; k++) {
-      const y = 0.034 - k * 0.0225;
-      const r = 0.0112 - k * 0.0006;
-      hb.add(gloveMat, tube([
-        [s * 0.166, y, -0.022], [s * 0.174, y + 0.001, 0.004], [s * 0.158, y + 0.002, 0.026], [s * 0.132, y + 0.002, 0.024],
-      ], r, 12, 8));
-      hb.add(gloveMat, new THREE.SphereGeometry(r, 8, 6).translate(s * 0.132, y + 0.002, 0.024));
-      hb.add(gloveMat, new THREE.SphereGeometry(r * 1.16, 8, 6).translate(s * 0.171, y, -0.012));
-    }
-    hb.add(gloveMat, roundedBox(0.05, 0.092, 0.036, 0.017).rotateY(s * 0.45).translate(s * 0.17, -0.002, -0.036));
-    hb.add(gloveMat, tube([[s * 0.168, -0.008, -0.05], [s * 0.15, 0.022, -0.042], [s * 0.126, 0.043, -0.026]], 0.0125, 10, 8));
-    hb.add(gloveMat, new THREE.SphereGeometry(0.0125, 8, 6).translate(s * 0.126, 0.043, -0.026));
-    hb.add(palmMat, roundedBox(0.03, 0.05, 0.006, 0.003).rotateY(s * 0.45).translate(s * 0.179, -0.004, -0.054));
-    // Cuff.
-    hb.add(palmMat, new THREE.CylinderGeometry(0.031, 0.034, 0.03, 14).rotateX(Math.PI / 2 - 0.5).rotateY(s * 0.35).translate(s * 0.19, -0.036, -0.076));
-    kit[s > 0 ? 'handL' : 'handR'] = hb.build();
+  for (const [name, cell] of [['hand', 0.0031], ['handFar', 0.0062]] as const) {
+    const hand = new PartBuilder().add(palmMat, strap([0.1938, 0.0215, -0.0935], [0.1952, 0.0272, -0.1085], 0.0312));
+    for (const [role, geometry] of leftHand(cell)) hand.add(role, geometry);
+    const left = hand.build();
+    kit[`${name}L`] = left;
+    kit[`${name}R`] = left.map(({ role, geometry }) => {
+      const g = geometry.clone().scale(-1, 1, 1);
+      const index = g.index!;
+      for (let i = 0; i < index.count; i += 3) {
+        const a = index.getX(i);
+        index.setX(i, index.getX(i + 1));
+        index.setX(i + 1, a);
+      }
+      return { role, geometry: g };
+    });
   }
   // Torso, belts and headrest.
   const torso = new PartBuilder();
@@ -337,6 +356,13 @@ export function proceduralKit(): CarKit {
     { z: -0.2, y: 0.48, w: 0.24, up: 0.14, down: 0.14, n: 2.4 },
     { z: -0.42, y: 0.52, w: 0.25, up: 0.14, down: 0.14, n: 2.4 },
   ], { capStart: true, capEnd: true }));
+  // Thighs, disappearing under the dash.
+  torso.pair(cloth, loft([
+    { z: 0.95, x: 0.1, y: 0.4, w: 0.062, up: 0.062, down: 0.06, n: 2.2 },
+    { z: 0.6, x: 0.115, y: 0.42, w: 0.075, up: 0.075, down: 0.07, n: 2.2 },
+    { z: 0.2, x: 0.115, y: 0.37, w: 0.088, up: 0.085, down: 0.08, n: 2.2 },
+    { z: -0.1, x: 0.1, y: 0.34, w: 0.09, up: 0.09, down: 0.08, n: 2.2 },
+  ], { radial: 18 }));
   torso.pair(black, loft([
     { z: -0.1, x: 0.29, y: 0.71, w: 0.045, up: 0.045, down: 0.05, n: 3 },
     { z: -0.5, x: 0.24, y: 0.76, w: 0.08, up: 0.05, down: 0.08, n: 3 },
@@ -350,6 +376,7 @@ export function proceduralKit(): CarKit {
     new THREE.SphereGeometry(0.153, 32, 12, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.37, Math.PI * 0.18).scale(0.9, 1, 1.08));
   hm.add(shell, roundedBox(0.15, 0.09, 0.09, 0.035).translate(0, -0.075, 0.1));
   kit.helmet = hm.build();
-  kit.arm = new PartBuilder().add(cloth, new THREE.CylinderGeometry(0.036, 0.052, 1, 14)).build();
+  kit.arm = new PartBuilder().add(cloth, sleeve()).build();
+  shade(kit as CarKit);
   return kit as CarKit;
   }

@@ -46,7 +46,14 @@ const cached = <T>(m: Map<string, T>, k: string, make: () => T): T => {
 const paintMap = (l: LiverySpec) => cached(paints, `${l.team}${l.number}${l.base}`, () => paintLivery(l));
 const tyreMap = (l: LiverySpec) => cached(tyres, l.tyreBand, () => tyreTexture(l.tyreBand));
 
+/** Every part carries baked shading as vertex colours, which multiplies its material. */
 function materialFor(role: string, l: LiverySpec): THREE.Material {
+  const m = surfaceFor(role, l) as THREE.MeshStandardMaterial;
+  m.vertexColors = role !== 'glass';
+  return m;
+}
+
+function surfaceFor(role: string, l: LiverySpec): THREE.Material {
   const color = roleColor(role, l);
   const flat = (roughness = 0.42) =>
     new THREE.MeshPhysicalMaterial({ color, roughness, clearcoat: l.gloss * 0.8, clearcoatRoughness: 0.15 });
@@ -99,7 +106,7 @@ function packedKit(kit: CarKit): Record<string, Packed> {
   const body = [
     ...kit.chassis, ...kit.driver,
     ...moved('helmet', new THREE.Matrix4().makeTranslation(...PIVOT.helmet)),
-    ...moved('steering', wheel), ...moved('handL', wheel), ...moved('handR', wheel),
+    ...moved('steering', wheel), ...moved('handFarL', wheel), ...moved('handFarR', wheel),
   ];
   const byRole = new Map<string, THREE.BufferGeometry[]>();
   for (const p of body) byRole.set(p.role, [...(byRole.get(p.role) ?? []), p.geometry]);
@@ -126,10 +133,16 @@ function tinted(p: Packed, l: LiverySpec): THREE.BufferGeometry {
     g.setAttribute('position', src.attributes.position);
     g.setAttribute('normal', src.attributes.normal);
     const col = new Float32Array(src.attributes.position.count * 3);
+    const shade = src.attributes.color;
     const c = new THREE.Color();
     for (const r of p.ranges) {
       c.set(roleColor(r.role, l));
-      for (let i = r.start; i < r.start + r.count; i++) c.toArray(col, i * 3);
+      for (let i = r.start; i < r.start + r.count; i++) {
+        const v = shade.getX(i);
+        col[i * 3] = c.r * v;
+        col[i * 3 + 1] = c.g * v;
+        col[i * 3 + 2] = c.b * v;
+      }
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     return g;

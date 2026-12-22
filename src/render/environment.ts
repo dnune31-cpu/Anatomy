@@ -30,7 +30,7 @@ export class Environment {
       c.near = 1;
       c.far = 260;
       this.sun.shadow.bias = -0.0004;
-      this.sun.shadow.normalBias = 0.035;
+      this.sun.shadow.normalBias = 0.075;
       this.sun.shadow.radius = t.sky.sunIntensity < 2 ? 6 : 2;
     }
     scene.add(this.sun, this.sun.target);

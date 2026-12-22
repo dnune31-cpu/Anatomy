@@ -269,6 +269,21 @@ export class PartBuilder {
   }
 
   build(): PartGeometry[] {
-    return [...this.sets].map(([role, list]) => ({ role, geometry: mergeGeometries(list, false)! }));
+    return [...this.sets].map(([role, list]) => {
+      const geometry = mergeGeometries(list, false)!;
+      if (role === 'carbon') weave(geometry);
+      return { role, geometry };
+    });
+  }
+}
+
+/** Lay carbon cloth over a part at its true size, whatever shape it is. */
+function weave(g: THREE.BufferGeometry): void {
+  const { position: p, normal: n, uv } = g.attributes;
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [Math.abs(n.getX(i)), Math.abs(n.getY(i)), Math.abs(n.getZ(i))];
+    if (y >= x && y >= z) uv.setXY(i, p.getX(i), p.getZ(i));
+    else if (x >= z) uv.setXY(i, p.getZ(i), p.getY(i));
+    else uv.setXY(i, p.getX(i), p.getY(i));
   }
 }

@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import { Sound } from '../audio/sound.ts';
 import { CONFIG } from '../config.ts';
 import { Car, type CarPose } from '../physics/car.ts';
 import { LineDriver } from '../physics/driver.ts';
 import { RaceSession, type RaceSetup } from '../race/raceSession.ts';
+import type { RaceEvent } from '../race/race.ts';
 import { Records } from '../race/records.ts';
 import type { Session, ToastKind } from '../race/session.ts';
 import { liveryFor, TEAMS } from '../race/teams.ts';
@@ -10,6 +12,7 @@ import { Trial } from '../race/trial.ts';
 import { CameraRig, type CameraMode } from '../render/cameras.ts';
 import { proceduralKit, type CarKit } from '../render/carKit.ts';
 import { CarModel } from '../render/carModel.ts';
+import { Effects } from '../render/effects.ts';
 import { Environment } from '../render/environment.ts';
 import { GhostModel } from '../render/ghostModel.ts';
 import { LineMarkers } from '../render/lineMarkers.ts';
@@ -25,10 +28,10 @@ import { PlayerInput } from './input.ts';
 import type { LapTimer } from './lapTimer.ts';
 import { applySettings, loadSettings, saveSettings, type Preset, type Settings } from './settings.ts';
 
-const PRESETS: Record<Preset, { shadow: number; sky: number; crowd: number; trees: number; ratio: number; mirror: number; mirrorEvery: number }> = {
-  low: { shadow: 0, sky: 512, crowd: 1400, trees: 260, ratio: 0.8, mirror: 320, mirrorEvery: 3 },
-  medium: { shadow: 1536, sky: 1024, crowd: 4200, trees: 620, ratio: 1, mirror: 480, mirrorEvery: 2 },
-  high: { shadow: 3072, sky: 1536, crowd: 9000, trees: 1100, ratio: 1.5, mirror: 640, mirrorEvery: 1 },
+const PRESETS: Record<Preset, { shadow: number; sky: number; crowd: number; trees: number; ratio: number; mirror: number; mirrorEvery: number; sprites: number }> = {
+  low: { shadow: 0, sky: 512, crowd: 1400, trees: 260, ratio: 0.8, mirror: 320, mirrorEvery: 3, sprites: 260 },
+  medium: { shadow: 1536, sky: 1024, crowd: 4200, trees: 620, ratio: 1, mirror: 480, mirrorEvery: 2, sprites: 700 },
+  high: { shadow: 3072, sky: 1536, crowd: 9000, trees: 1100, ratio: 1.5, mirror: 640, mirrorEvery: 1, sprites: 1200 },
 };
 
 const SLOT = { front: 0, middle: 5, back: 9 };
@@ -51,6 +54,7 @@ export class Game {
   readonly hud: Hud;
   readonly menu: Menu;
   readonly driver: LineDriver;
+  readonly sound: Sound;
   model: CarModel;
   session: Session | null = null;
   autopilot = false;
@@ -63,6 +67,7 @@ export class Game {
   private ghost: GhostModel | null = null;
   private env!: Environment;
   private markers!: LineMarkers;
+  private effects!: Effects;
   private mirrors?: Mirrors;
   private lamps: THREE.MeshBasicMaterial[] = [];
   private lit = -1;
@@ -71,6 +76,7 @@ export class Game {
   private accumulator = 0;
   private last = 0;
   private menuTime = 0;
+  private hitSeen = 0;
   /** Showroom camera: bearing from the nose, distance, height. */
   readonly showroomView = { bearing: -0.74, distance: 6.6, height: 1.25 };
   private pose: CarPose;
@@ -91,6 +97,9 @@ export class Game {
     this.player = new Car(this.track);
     applySettings(this.settings, this.player.assists);
     this.driver = new LineDriver(this.track);
+    this.sound = new Sound(this.track);
+    this.sound.setVolume(this.settings.volume);
+    for (const e of ['pointerdown', 'keydown'] as const) window.addEventListener(e, () => this.paused || this.sound.unlock(), { passive: true });
     this.kit = proceduralKit();
     this.rig = new CameraRig(1);
     this.hud = new Hud(ui);
@@ -100,6 +109,7 @@ export class Game {
       settings: this.settings,
       onSettings: (presetChanged) => {
         applySettings(this.settings, this.player.assists);
+        this.sound.setVolume(this.settings.volume);
         saveSettings(this.settings);
         if (presetChanged) this.rebuild();
       },
@@ -181,7 +191,8 @@ export class Game {
     this.lamps = (scenery.getObjectByName('startLamps')?.userData.lamps as THREE.MeshBasicMaterial[]) ?? [];
     this.lit = -1;
     this.markers = new LineMarkers(this.track);
-    this.scene.add(this.markers.mesh, this.model.root);
+    this.effects = new Effects(this.track, THEME, p.sprites);
+    this.scene.add(this.markers.mesh, this.model.root, this.effects.root);
     for (const r of this.rivals) this.scene.add(r.model.root);
     if (this.ghost) this.scene.add(this.ghost.root);
     this.buildMirrors();
@@ -266,6 +277,7 @@ export class Game {
       this.menu.show('results');
     };
     race.autopilot = this.autopilot;
+    race.onEvent = (e) => this.heard(e);
     this.session = race;
     for (const e of race.control.entries) {
       if (e.player) continue;
@@ -280,6 +292,7 @@ export class Game {
     if (this.rig.mode !== 'free' && this.menu.screen !== 'results') this.view = this.rig.mode;
     this.menu.screen = 'home';
     this.clearCars();
+    this.effects.clear();
     this.setTeam(team, driver);
     this.again = again;
     this.player.inputs.steerAngle = undefined;
@@ -296,6 +309,19 @@ export class Game {
     this.rig.camera.clearViewOffset();
     this.rig.snap();
     this.setPaused(false);
+    this.sound.unlock();
+  }
+
+  private heard(e: RaceEvent): void {
+    if (e.type === 'light') this.sound.light();
+    if (e.type === 'go') this.sound.light(true);
+    if (e.type === 'contact' && e.contact.speed > 0.6) {
+      const { a, b, speed, x, z } = e.contact;
+      const p = this.player;
+      if (speed > 1.5) this.effects.impact(x, z, speed, a.velX, a.velZ);
+      if (a !== p && b !== p) return;
+      this.sound.impact(speed, -((x - p.x) * Math.cos(p.heading) - (z - p.z) * Math.sin(p.heading)));
+    }
   }
 
   reset(): void {
@@ -323,6 +349,7 @@ export class Game {
     }
     this.run.frames = this.run.seconds = 0;
     this.paused = on;
+    this.sound.hush(on);
     this.input.keys.clear();
     this.last = 0;
   }
@@ -412,8 +439,31 @@ export class Game {
     this.env.follow(this.pose.x, this.pose.y, this.pose.z, this.pose.heading);
     this.lights(session instanceof RaceSession && !session.control.started ? session.control.lit : 0);
     if (session) this.hud.update(car, session.hud());
+    if (dt > 0) this.throwUp(dt);
+    if (session && !this.paused) this.sound.update(car, this.rivals.map((r) => r.car), this.rig.camera, this.rig.mode === 'chase');
     this.renderer.render(this.scene, this.rig.camera);
     if (this.rig.mode === 'helmet' || this.rig.mode === 'cockpit') this.mirrors?.render(this.renderer, this.scene, this.pose, this.model);
+  }
+
+  /** Smoke, dust, marks and sparks for the player and any rival close enough to see. */
+  private throwUp(dt: number): void {
+    const { player, effects } = this;
+    const eye = this.rig.camera.position;
+    effects.car('p', player, dt);
+    this.rivals.forEach((r, i) => {
+      if (Math.hypot(r.car.x - eye.x, r.car.z - eye.z) < 220) effects.car(`r${i}`, r.car, dt);
+    });
+    const hit = player.lastHit;
+    if (hit && hit.time > this.hitSeen && hit.speed > 1.5) {
+      const side = hit.side * CONFIG.chassis.trackFront * 0.5;
+      const ahead = hit.front ? 2 : 0;
+      effects.impact(
+        player.x + Math.sin(player.heading) * ahead + Math.cos(player.heading) * side,
+        player.z + Math.cos(player.heading) * ahead - Math.sin(player.heading) * side, hit.speed, player.velX, player.velZ,
+      );
+    }
+    if (hit) this.hitSeen = hit.time;
+    effects.step(dt);
   }
 
   private lights(n: number): void {

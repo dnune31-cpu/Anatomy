@@ -148,20 +148,28 @@ export function paintLivery(l: LiverySpec): THREE.CanvasTexture {
 
 /** Woven carbon for the wings, floor and halo. */
 export function carbonTexture(): THREE.CanvasTexture {
+  // Twill: each thread passes over two and under two, one step along on every row.
   const c = document.createElement('canvas');
-  c.width = c.height = 64;
+  c.width = c.height = 128;
   const g = c.getContext('2d')!;
   for (let y = 0; y < 8; y++) {
     for (let x = 0; x < 8; x++) {
-      const k = (x + y) % 4 < 2 ? 34 : 22;
-      g.fillStyle = `rgb(${k},${k + 1},${k + 3})`;
-      g.fillRect(x * 8, y * 8, 8, 8);
+      const over = (x + y) % 4 < 2;
+      const k = g.createLinearGradient(...(over ? [x * 16, 0, x * 16 + 16, 0] : [0, y * 16, 0, y * 16 + 16]) as [number, number, number, number]);
+      const [dark, light] = over ? ['#1b1c1f', '#34363a'] : ['#141517', '#222427'];
+      k.addColorStop(0, dark);
+      k.addColorStop(0.5, light);
+      k.addColorStop(1, dark);
+      g.fillStyle = k;
+      g.fillRect(x * 16, y * 16, 16, 16);
     }
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(12, 12);
+  // UVs are in metres. One tile is 24 mm.
+  t.repeat.set(42, 42);
+  t.anisotropy = 4;
   return t;
 }
 
@@ -171,26 +179,36 @@ export function tyreTexture(band: string): THREE.CanvasTexture {
   c.width = 1024;
   c.height = 256;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#1b1b1c';
+  g.fillStyle = '#292a2c';
   g.fillRect(0, 0, 1024, 256);
+  g.fillStyle = '#35363a';
+  g.fillRect(0, 62, 1024, 132);
   const random = rng(3);
-  for (let i = 0; i < 5000; i++) {
-    const k = 20 + random() * 26;
-    g.fillStyle = `rgba(${k},${k},${k},0.5)`;
-    g.fillRect(random() * 1024, 66 + random() * 124, 4 + random() * 26, 1);
+  // Graining runs round the tread, heaviest on the shoulders.
+  for (let i = 0; i < 9000; i++) {
+    const side = random() < 0.5 ? -1 : 1;
+    const v = 128 + side * 64 * random() ** 0.6;
+    const k = 26 + random() * 62;
+    g.fillStyle = `rgba(${k},${k},${k * 1.04},0.4)`;
+    g.fillRect(random() * 1024, v, 6 + random() * 40, 1);
   }
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  for (const y of [60, 194]) g.fillRect(0, y, 1024, 2);
   for (const flip of [false, true]) {
     g.save();
     if (flip) {
       g.translate(0, 256);
       g.scale(1, -1);
     }
+    // Moulded rings, then the compound band broken by the maker's name.
+    g.fillStyle = 'rgba(255,255,255,0.06)';
+    for (const y of [14, 54]) g.fillRect(0, y, 1024, 1.5);
     g.fillStyle = band;
-    for (let k = 0; k < 2; k++) g.fillRect(k * 512 + 40, 30, 300, 7);
-    g.font = `800 30px ${FONT}`;
+    for (let k = 0; k < 2; k++) g.fillRect(k * 512 + 30, 27, 310, 9);
+    g.font = `800 34px ${FONT}`;
     g.textBaseline = 'middle';
-    g.fillStyle = '#d9d9d6';
-    for (let k = 0; k < 2; k++) g.fillText('OSTRO', k * 512 + 392, 34);
+    g.fillStyle = '#e6e4de';
+    for (let k = 0; k < 2; k++) g.fillText('OSTRO', k * 512 + 382, 33);
     g.restore();
   }
   const t = new THREE.CanvasTexture(c);

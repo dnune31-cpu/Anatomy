@@ -261,6 +261,19 @@ export const CONFIG = {
     laneRate: 5.5,
   },
 
+  audio: {
+    /** Mix levels, 0 to 1 and a bit. */
+    engine: 0.62,
+    rivals: 0.85,
+    tyres: 0.4,
+    wind: 0.42,
+    kerb: 0.55,
+    impacts: 0.9,
+    crowd: 0.5,
+    /** Distance at which another engine is down to half its level, metres. */
+    rivalRange: 9,
+  },
+
   camera: {
     helmet: { up: 1.2, back: 0.5, pitch: -0.12, fov: 64 },
     cockpit: { up: 0.79, back: 0.06, pitch: -0.045, fov: 70 },
@@ -409,6 +422,14 @@ export const TUNING_RANGES: Record<string, [number, number, number]> = {
   'ai.followBase': [0, 6, 0.1],
   'ai.followTime': [0, 0.5, 0.01],
   'ai.passWindow': [0.5, 6, 0.1],
+
+  'audio.engine': [0, 1.5, 0.01],
+  'audio.rivals': [0, 1.5, 0.01],
+  'audio.tyres': [0, 1.5, 0.01],
+  'audio.wind': [0, 1.5, 0.01],
+  'audio.kerb': [0, 1.5, 0.01],
+  'audio.impacts': [0, 1.5, 0.01],
+  'audio.crowd': [0, 1.5, 0.01],
 
   'camera.helmet.up': [0.7, 1.8, 0.01],
   'camera.helmet.back': [-0.5, 1.5, 0.01],
