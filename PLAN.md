@@ -46,7 +46,7 @@ Rules that keep it honest:
 | Peak braking | near 5 g at high speed | 5.07 g from 320 km/h |
 | Cornering | far more grip when fast | 1.8 g at 70 km/h, 3.9 g at 280 km/h |
 | Circuit length | 4 to 5 km | 4.71 km, 27 m of elevation change |
-| Frame rate | 60 fps at 1080p | Not measured. The build machine has no graphics card |
+| Frame rate | 60 fps at 1080p | Reported smooth on the owner's laptop at medium. No figure recorded yet |
 
 Run `npm run measure` for the handling numbers and `npm run verify` for the browser checks.
 
@@ -62,7 +62,7 @@ Run `npm run measure` for the handling numbers and `npm run verify` for the brow
 
 ## Still open
 
-- **Frame rate on a real graphics card.** The build machine only has software rendering, at about 1 frame per second. Draw cost at 1080p in a full race is about 330 draw calls and 0.5 million triangles on low, 540 and 1.0 million on medium, 680 and 1.5 million on high.
+- **A frame rate figure.** Medium was reported smooth on a real laptop, without a number or a resolution. "Hold 60 fps" may have lowered the resolution to get there; the pause menu shows both. The build machine only has software rendering, at about 1 frame per second. Draw cost at 1080p in a full race is about 330 draw calls and 0.5 million triangles on low, 540 and 1.0 million on medium, 680 and 1.5 million on high.
 - **Reference images.** See above.
 - **Sound by ear.** Pitch, level and clipping were checked by measurement. Nobody has listened to the mix yet. Levels are in the `audio` section of `src/config.ts`.
 - **Handling feedback.** The numbers meet the targets. How it feels is for a person to judge.
