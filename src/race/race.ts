@@ -317,6 +317,7 @@ export class RaceControl {
     if (front.finish && e.finish) return front.finish.laps === e.finish.laps ? e.total - front.total : null;
     if (front.distance - e.distance > this.track.length) return null;
     const at = front.timeAt(e.distance);
-    return at === null ? 0 : this.time - at;
+    // Off the grid the car in front has never been where this one is now, so judge by speed.
+    return at === null ? Math.max(0, front.distance - e.distance) / Math.max(e.car.speed, 12) : this.time - at;
   }
 }

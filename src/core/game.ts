@@ -13,11 +13,12 @@ import { CameraRig, type CameraMode } from '../render/cameras.ts';
 import { proceduralKit, type CarKit } from '../render/carKit.ts';
 import { CarModel } from '../render/carModel.ts';
 import { Effects } from '../render/effects.ts';
+import { View } from '../render/view.ts';
 import { Environment } from '../render/environment.ts';
 import { GhostModel } from '../render/ghostModel.ts';
 import { LineMarkers } from '../render/lineMarkers.ts';
 import { Mirrors } from '../render/mirrors.ts';
-import { buildScenery } from '../render/scenery.ts';
+import { buildScenery, type Scenery } from '../render/scenery.ts';
 import { THEME } from '../render/themes.ts';
 import { buildTrackMesh } from '../render/trackMesh.ts';
 import { Track } from '../track/track.ts';
@@ -26,12 +27,13 @@ import { Hud } from '../ui/hud.ts';
 import { Menu, type EntryForm, type Mode } from '../ui/menu.ts';
 import { PlayerInput } from './input.ts';
 import type { LapTimer } from './lapTimer.ts';
+import { Pacer } from './pacer.ts';
 import { applySettings, loadSettings, saveSettings, type Preset, type Settings } from './settings.ts';
 
-const PRESETS: Record<Preset, { shadow: number; sky: number; crowd: number; trees: number; ratio: number; mirror: number; mirrorEvery: number; sprites: number }> = {
-  low: { shadow: 0, sky: 512, crowd: 1400, trees: 260, ratio: 0.8, mirror: 320, mirrorEvery: 3, sprites: 260 },
-  medium: { shadow: 1536, sky: 1024, crowd: 4200, trees: 620, ratio: 1, mirror: 480, mirrorEvery: 2, sprites: 700 },
-  high: { shadow: 3072, sky: 1536, crowd: 9000, trees: 1100, ratio: 1.5, mirror: 640, mirrorEvery: 1, sprites: 1200 },
+const PRESETS: Record<Preset, { shadow: number; sky: number; crowd: number; trees: number; ratio: number; mirror: number; mirrorEvery: number; sprites: number; tufts: number; bloom: boolean }> = {
+  low: { shadow: 0, sky: 512, crowd: 2500, trees: 260, ratio: 0.8, mirror: 320, mirrorEvery: 3, sprites: 260, tufts: 0, bloom: false },
+  medium: { shadow: 1536, sky: 1024, crowd: 7000, trees: 620, ratio: 1, mirror: 480, mirrorEvery: 2, sprites: 700, tufts: 14000, bloom: false },
+  high: { shadow: 3072, sky: 1536, crowd: 12000, trees: 1100, ratio: 1.5, mirror: 640, mirrorEvery: 1, sprites: 1200, tufts: 34000, bloom: true },
 };
 
 const SLOT = { front: 0, middle: 5, back: 9 };
@@ -68,6 +70,11 @@ export class Game {
   private env!: Environment;
   private markers!: LineMarkers;
   private effects!: Effects;
+  /** The same car with far fewer triangles, for rivals in the distance. */
+  private readonly farKit: CarKit;
+  private scenery!: Scenery;
+  private readonly picture: View;
+  private readonly pacer = new Pacer();
   private mirrors?: Mirrors;
   private lamps: THREE.MeshBasicMaterial[] = [];
   private lit = -1;
@@ -92,6 +99,9 @@ export class Game {
     if (presetOverride) this.settings.preset = presetOverride;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.settings.preset !== 'low', powerPreference: 'high-performance' });
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.picture = new View(this.renderer);
+    // Counted over a whole frame: shadows, main picture and mirrors.
+    this.renderer.info.autoReset = false;
     this.track = new Track();
     this.records = new Records(this.track);
     this.player = new Car(this.track);
@@ -101,6 +111,7 @@ export class Game {
     this.sound.setVolume(this.settings.volume);
     for (const e of ['pointerdown', 'keydown'] as const) window.addEventListener(e, () => this.paused || this.sound.unlock(), { passive: true });
     this.kit = proceduralKit();
+    this.farKit = proceduralKit(0.4);
     this.rig = new CameraRig(1);
     this.hud = new Hud(ui);
     this.menu = new Menu(ui, {
@@ -111,7 +122,9 @@ export class Game {
         applySettings(this.settings, this.player.assists);
         this.sound.setVolume(this.settings.volume);
         saveSettings(this.settings);
+        this.pacer.reset();
         if (presetChanged) this.rebuild();
+        else this.resize();
       },
       onPreview: (f) => this.setTeam(f.team, f.driver),
       onStart: (mode, f) => this.play(mode, f),
@@ -186,14 +199,15 @@ export class Game {
     this.renderer.shadowMap.enabled = p.shadow > 0;
     this.env = new Environment(this.scene, this.renderer, THEME, p.shadow, p.sky);
     this.scene.add(buildTrackMesh(this.track, THEME));
-    const scenery = buildScenery(this.track, THEME, { crowd: p.crowd, trees: p.trees });
-    this.scene.add(scenery);
-    this.lamps = (scenery.getObjectByName('startLamps')?.userData.lamps as THREE.MeshBasicMaterial[]) ?? [];
+    this.scenery = buildScenery(this.track, THEME, { crowd: p.crowd, trees: p.trees, tufts: p.tufts });
+    this.scene.add(this.scenery.root);
+    this.picture.setBloom(p.bloom);
+    this.lamps = (this.scenery.root.getObjectByName('startLamps')?.userData.lamps as THREE.MeshBasicMaterial[]) ?? [];
     this.lit = -1;
     this.markers = new LineMarkers(this.track);
     this.effects = new Effects(this.track, THEME, p.sprites);
     this.scene.add(this.markers.mesh, this.model.root, this.effects.root);
-    for (const r of this.rivals) this.scene.add(r.model.root);
+    for (const r of this.rivals) this.scene.add(...r.model.roots());
     if (this.ghost) this.scene.add(this.ghost.root);
     this.buildMirrors();
   }
@@ -207,7 +221,7 @@ export class Game {
 
   /** Remake the scenery at the chosen graphics level. */
   private rebuild(): void {
-    const keep = [this.model.root, ...this.rivals.map((r) => r.model.root), ...(this.ghost ? [this.ghost.root] : [])];
+    const keep = [this.model.root, ...this.rivals.flatMap((r) => r.model.roots()), ...(this.ghost ? [this.ghost.root] : [])];
     for (const k of keep) k.removeFromParent();
     this.scene.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
     this.buildWorld();
@@ -281,9 +295,9 @@ export class Game {
     this.session = race;
     for (const e of race.control.entries) {
       if (e.player) continue;
-      const model = new CarModel(this.kit, liveryFor(e.team, e.driver), 'rival');
+      const model = new CarModel(this.kit, liveryFor(e.team, e.driver), 'rival', this.farKit);
       this.rivals.push({ car: e.car, model, pose: e.car.interpolate(1) });
-      this.scene.add(model.root);
+      this.scene.add(...model.roots());
     }
     this.go();
   }
@@ -358,8 +372,9 @@ export class Game {
     const w = window.innerWidth;
     const h = window.innerHeight;
     const { preset } = this.settings;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, PRESETS[preset].ratio) * (preset === 'low' ? 0.85 : 1));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, PRESETS[preset].ratio) * (preset === 'low' ? 0.85 : 1) * this.pacer.share);
     this.renderer.setSize(w, h, false);
+    this.picture.resize(w, h);
     this.rig.camera.aspect = w / h;
     this.rig.camera.updateProjectionMatrix();
   }
@@ -398,6 +413,7 @@ export class Game {
         this.stats.frameMs += (ms - this.stats.frameMs) * 0.05;
         this.stats.fps = 1000 / this.stats.frameMs;
         this.stats.worstMs = Math.max(this.stats.worstMs * 0.995, ms);
+        if (this.settings.adaptive && this.session && !this.paused && this.pacer.frame(ms)) this.resize();
       }
     };
     requestAnimationFrame(frame);
@@ -430,7 +446,8 @@ export class Game {
     this.model.update(this.pose, car, dt);
     for (const r of this.rivals) {
       r.pose = r.car.interpolate(alpha, r.pose);
-      r.model.update(r.pose, r.car, dt);
+      r.model.chooseDetail(this.rig.camera.position);
+      r.model.shown().update(r.pose, r.car, dt);
     }
     if (session) this.rig.update(this.pose, car, this.model, dt);
     else this.showroom();
@@ -441,7 +458,9 @@ export class Game {
     if (session) this.hud.update(car, session.hud());
     if (dt > 0) this.throwUp(dt);
     if (session && !this.paused) this.sound.update(car, this.rivals.map((r) => r.car), this.rig.camera, this.rig.mode === 'chase');
-    this.renderer.render(this.scene, this.rig.camera);
+    this.scenery.update(this.rig.camera.position, this.menuTime);
+    this.renderer.info.reset();
+    this.picture.render(this.scene, this.rig.camera);
     if (this.rig.mode === 'helmet' || this.rig.mode === 'cockpit') this.mirrors?.render(this.renderer, this.scene, this.pose, this.model);
   }
 

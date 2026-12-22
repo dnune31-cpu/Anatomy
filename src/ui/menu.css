@@ -1,6 +1,9 @@
 html, body { margin: 0; height: 100%; background: #211d1a; overflow: hidden; }
 #app, #view, #ui { position: absolute; inset: 0; width: 100%; height: 100%; }
 #view { display: block; }
+/* A little falloff at the corners. Done by the page, so it costs the graphics card nothing. */
+#app::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 75% 80% at 50% 48%, transparent 55%, rgb(24 12 4 / 0.34) 100%); }
+#ui { z-index: 1; }
 #ui { pointer-events: none; }
 .lil-gui.root { z-index: 20; pointer-events: auto; max-height: 92vh; }
 

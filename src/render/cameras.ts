@@ -3,6 +3,7 @@ import { CONFIG } from '../config.ts';
 import { clamp, damp, lerp, saturate, wrapAngle } from '../core/math.ts';
 import type { Car, CarPose } from '../physics/car.ts';
 import type { CarModel } from './carModel.ts';
+import { DETAIL_LAYER } from './mirrors.ts';
 
 export type CameraMode = 'helmet' | 'cockpit' | 'nose' | 'chase' | 'free';
 export const CAMERA_ORDER: CameraMode[] = ['helmet', 'cockpit', 'nose', 'chase'];
@@ -20,6 +21,7 @@ export class CameraRig {
   constructor(aspect: number) {
     this.camera = new THREE.PerspectiveCamera(66, aspect, 0.06, 6000);
     this.camera.rotation.order = 'YXZ';
+    this.camera.layers.enable(DETAIL_LAYER);
   }
 
   next(): CameraMode {

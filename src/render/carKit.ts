@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.ts';
 import {
-  loft, panel, PartBuilder, roundedBox, strut, tube, wing, type PartGeometry, type Section, type V3,
+  atDetail, loft, panel, PartBuilder, roundedBox, seg, strut, tube, wing, type PartGeometry, type Section, type V3,
 } from './geom.ts';
 import { bakeOcclusion, type Placed } from './occlusion.ts';
 import { leftHand, sleeve, strap } from './sculpt.ts';
@@ -81,7 +81,11 @@ function shade(kit: CarKit): void {
 }
 
 /** The car built in code from sections, wings and struts. */
-export function proceduralKit(): CarKit {
+export function proceduralKit(share = 1): CarKit {
+  return atDetail(share, () => buildKit(share < 1));
+}
+
+function buildKit(coarse: boolean): CarKit {
   const kit: Partial<CarKit> = {};
   const [paint, base, second, accent, halo, black, carbon, metal, cloth, palmMat, rubber, cover2, shell] = [
     'paint', 'base', 'second', 'accent', 'halo', 'black', 'carbon', 'metal', 'cloth', 'palm', 'rubber', 'rim', 'shell',
@@ -272,7 +276,7 @@ export function proceduralKit(): CarKit {
       [0.232, -h * 0.86], [0.25, -h * 0.98], [0.3, -h * 1.0], [0.335, -h * 0.94], [0.352, -h * 0.8], [R, -h * 0.55],
       [R, h * 0.55], [0.352, h * 0.8], [0.335, h * 0.94], [0.3, h * 1.0], [0.25, h * 0.98], [0.232, h * 0.86],
     ].map(([r, y]) => new THREE.Vector2(r, y));
-    const g = new THREE.LatheGeometry(pts, 48);
+    const g = new THREE.LatheGeometry(pts, seg(48, 18));
     g.rotateZ(Math.PI / 2);
     return g;
   };
@@ -282,11 +286,11 @@ export function proceduralKit(): CarKit {
     const width = front ? 0.3 : 0.4;
     const w = new PartBuilder();
     w.add(rubber, tyre(width));
-    const disc = new THREE.CylinderGeometry(0.236, 0.236, 0.02, 40).rotateZ(Math.PI / 2);
+    const disc = new THREE.CylinderGeometry(0.236, 0.236, 0.02, seg(40, 14)).rotateZ(Math.PI / 2);
     w.add(cover2, disc.clone().translate(side * width * 0.36, 0, 0));
-    w.add(black, new THREE.CylinderGeometry(0.236, 0.236, width * 0.66, 32, 1, true).rotateZ(Math.PI / 2));
+    w.add(black, new THREE.CylinderGeometry(0.236, 0.236, width * 0.66, seg(32, 14), 1, true).rotateZ(Math.PI / 2));
     w.add(black, disc.clone().translate(-side * width * 0.3, 0, 0));
-    w.add(second, new THREE.TorusGeometry(0.228, 0.006, 6, 48).rotateY(Math.PI / 2).translate(side * width * 0.415, 0, 0));
+    w.add(second, new THREE.TorusGeometry(0.228, 0.006, seg(6), seg(48, 14)).rotateY(Math.PI / 2).translate(side * width * 0.415, 0, 0));
     w.add(metal, new THREE.CylinderGeometry(0.035, 0.045, 0.05, 6).rotateZ(Math.PI / 2).translate(side * width * 0.42, 0, 0));
     for (let k = 0; k < 5; k++) {
       const a = (k / 5) * Math.PI * 2;
@@ -333,7 +337,7 @@ export function proceduralKit(): CarKit {
   dial(-0.055, -0.052, 0.0125, '#c9ccd0');
   kit.steering = sw.build();
 
-  for (const [name, cell] of [['hand', 0.0031], ['handFar', 0.0062]] as const) {
+  for (const [name, cell] of [['hand', coarse ? 0.012 : 0.0031], ['handFar', coarse ? 0.012 : 0.0062]] as const) {
     const hand = new PartBuilder().add(palmMat, strap([0.1938, 0.0215, -0.0935], [0.1952, 0.0272, -0.1085], 0.0312));
     for (const [role, geometry] of leftHand(cell)) hand.add(role, geometry);
     const left = hand.build();
@@ -370,10 +374,10 @@ export function proceduralKit(): CarKit {
   kit.driver = torso.build();
 
   const hm = new PartBuilder();
-  hm.add(shell, new THREE.SphereGeometry(0.15, 32, 24).scale(0.9, 1, 1.08));
-  hm.add(second, new THREE.TorusGeometry(0.141, 0.012, 8, 40).rotateX(Math.PI / 2).scale(0.93, 1, 1.1).translate(0, 0.062, 0));
+  hm.add(shell, new THREE.SphereGeometry(0.15, seg(32, 10), seg(24, 8)).scale(0.9, 1, 1.08));
+  hm.add(second, new THREE.TorusGeometry(0.141, 0.012, seg(8), seg(40, 12)).rotateX(Math.PI / 2).scale(0.93, 1, 1.1).translate(0, 0.062, 0));
   hm.add('visor',
-    new THREE.SphereGeometry(0.153, 32, 12, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.37, Math.PI * 0.18).scale(0.9, 1, 1.08));
+    new THREE.SphereGeometry(0.153, seg(32, 10), seg(12, 3), Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.37, Math.PI * 0.18).scale(0.9, 1, 1.08));
   hm.add(shell, roundedBox(0.15, 0.09, 0.09, 0.035).translate(0, -0.075, 0.1));
   kit.helmet = hm.build();
   kit.arm = new PartBuilder().add(cloth, sleeve()).build();

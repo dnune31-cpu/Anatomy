@@ -83,7 +83,7 @@ export class Environment {
           vec3 c = mix(horizon, zenith, pow(smoothstep(0.0, 0.62, h), 0.62));
           float sd = max(dot(d, sun), 0.0);
           c = mix(c, haze, exp(-h * 11.0) * 0.55);
-          c += sunColor * glow * (pow(sd, 6.0) * 0.16 + pow(sd, 48.0) * 0.45);
+          c += sunColor * glow * (pow(sd, 6.0) * 0.16 + pow(sd, 48.0) * 0.45 + pow(sd, 420.0) * 1.1 + pow(sd, 3500.0) * 3.0);
           if (d.y > 0.005) {
             vec2 p = d.xz / (d.y + 0.12) * 1.15;
             float warp = fbm(p * 0.7 + 3.1);
@@ -100,7 +100,7 @@ export class Environment {
             float s = step(0.9965, hash(floor(g))) * smoothstep(0.1, 0.4, d.y);
             c += vec3(0.7, 0.78, 1.0) * s * hash(floor(g) + 7.0) * 0.8;
           }
-          c += sunColor * smoothstep(0.99965, 0.9999, sd) * 24.0 * min(glow * 2.0, 1.0);
+          c += sunColor * smoothstep(0.99972, 0.99996, sd) * 24.0 * min(glow * 2.0, 1.0);
           if (d.y < 0.0) c = mix(mix(horizon, haze, 0.55), ground, smoothstep(0.0, -0.12, d.y));
           gl_FragColor = vec4(c, 1.0);
         }`,

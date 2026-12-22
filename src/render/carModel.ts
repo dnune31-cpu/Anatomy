@@ -164,11 +164,13 @@ export class CarModel {
   private readonly frontWing = new THREE.Group();
   private readonly arms: { mesh: THREE.Object3D; shoulder: THREE.Vector3; hand: THREE.Object3D }[] = [];
   private readonly steering = new THREE.Group();
+  /** Simple stand-in, shown instead of this model beyond a few car lengths. */
+  distant: CarModel | null = null;
   private spin: THREE.Group | null = null;
   private display: WheelDisplay | null = null;
 
   /** `full` has a working cockpit. `rival` packs the same shape into a few draw calls. */
-  constructor(kit: CarKit, l: LiverySpec, detail: 'full' | 'rival' = 'full') {
+  constructor(kit: CarKit, l: LiverySpec, detail: 'full' | 'rival' = 'full', far?: CarKit) {
     this.livery = l;
     const cg = CONFIG.chassis.cgHeight;
     const materials = new Map<string, THREE.Material>();
@@ -219,6 +221,10 @@ export class CarModel {
 
     if (detail === 'rival') {
       put(shell, 'body');
+      if (far) {
+        this.distant = new CarModel(far, l, 'rival');
+        this.distant.root.visible = false;
+      }
       return;
     }
 
@@ -285,8 +291,30 @@ export class CarModel {
     this.display?.update(car, dt);
   }
 
+  /** Swap to the simple model when far from the camera. */
+  chooseDetail(eye: THREE.Vector3): void {
+    if (!this.distant) return;
+    const { x, z } = this.shown().root.position;
+    const d = Math.hypot(x - eye.x, z - eye.z);
+    // A little slack, so a car at the limit does not flicker between the two.
+    const far = d > (this.root.visible ? 34 : 30);
+    this.root.visible = !far;
+    this.distant.root.visible = far;
+  }
+
+  /** Everything to add to the scene. */
+  roots(): THREE.Object3D[] {
+    return this.distant ? [this.root, this.distant.root] : [this.root];
+  }
+
+  /** Whichever model is on screen. */
+  shown(): CarModel {
+    return this.distant?.root.visible ? this.distant : this;
+  }
+
   dispose(): void {
     this.display?.dispose();
+    this.distant?.dispose();
     this.root.removeFromParent();
   }
 

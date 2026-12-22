@@ -1,10 +1,12 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mod } from '../core/math.ts';
 import { KERB_WIDTH, type Side, type Track } from '../track/track.ts';
 import { boardStrip, fenceTexture, grain, kerbTexture, tyreWallTexture } from './textures.ts';
 import type { Theme } from './themes.ts';
 
-const CHUNKS = 44;
+/** Stretches of the lap that are drawn or skipped together. */
+const CHUNKS = 28;
 
 interface Column {
   /** Lateral position from the centreline, positive left. */
@@ -74,13 +76,23 @@ export function buildTrackMesh(track: Track, t: Theme): THREE.Group {
     return g;
   };
 
+  const pending = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const casts = new Set<THREE.Material>();
   const add = (g: THREE.BufferGeometry | null, m: THREE.Material, shadow = false) => {
     if (!g) return;
-    const mesh = new THREE.Mesh(g, m);
-    mesh.receiveShadow = true;
-    mesh.castShadow = shadow;
-    mesh.matrixAutoUpdate = false;
-    group.add(mesh);
+    pending.set(m, [...(pending.get(m) ?? []), g]);
+    if (shadow) casts.add(m);
+  };
+  /** Fold everything added so far into one mesh per material. */
+  const flush = () => {
+    for (const [m, list] of pending) {
+      const mesh = new THREE.Mesh(list.length > 1 ? mergeGeometries(list, false)! : list[0], m);
+      mesh.receiveShadow = true;
+      mesh.castShadow = casts.has(m);
+      mesh.matrixAutoUpdate = false;
+      group.add(mesh);
+    }
+    pending.clear();
   };
 
   const road = roadMaterial(t);
@@ -161,6 +173,7 @@ export function buildTrackMesh(track: Track, t: Theme): THREE.Group {
       }), concrete);
       add(strip(first, last, face(1.0, 4.1, 1 / 3, 0.4)), fence);
     }
+    flush();
   }
 
   // Start line and grid slots.
@@ -178,6 +191,7 @@ export function buildTrackMesh(track: Track, t: Theme): THREE.Group {
     }
   }
   for (const g of slots) add(g, line);
+  flush();
   return group;
 }
 

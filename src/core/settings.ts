@@ -10,6 +10,8 @@ export interface Settings {
   assists: CarAssists;
   racingLine: boolean;
   shake: boolean;
+  /** Draw fewer pixels when that is what it takes to hold 60 frames a second. */
+  adaptive: boolean;
   /** 0 to 1. */
   volume: number;
 }
@@ -19,6 +21,7 @@ const DEFAULTS: Settings = {
   assists: { tractionControl: true, abs: true, steering: true, automaticGears: true },
   racingLine: true,
   shake: true,
+  adaptive: true,
   volume: 0.7,
 };
 

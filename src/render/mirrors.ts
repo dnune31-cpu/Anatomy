@@ -19,7 +19,7 @@ export class Mirrors {
 
   constructor(model: CarModel, width: number) {
     this.target = new THREE.WebGLRenderTarget(width, Math.round(width / 5), { samples: 0, type: THREE.HalfFloatType });
-    this.camera = new THREE.PerspectiveCamera(15, 5, 0.5, 900);
+    this.camera = new THREE.PerspectiveCamera(15, 5, 0.5, 450);
     this.camera.rotation.order = 'YXZ';
     this.material = new THREE.MeshBasicMaterial({ map: this.target.texture, color: '#dfe6ea' });
     for (const g of model.mirrorGlass) g.material = this.material;

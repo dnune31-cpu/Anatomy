@@ -1,22 +1,32 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { lerp, mod, rng, smoothstep } from '../core/math.ts';
+import { mod, rng, smoothstep } from '../core/math.ts';
 import { standSites } from '../track/stands.ts';
+import { TEAMS, TEAM_COLOR } from '../race/teams.ts';
 import type { Track } from '../track/track.ts';
 import { withIndex } from './geom.ts';
-import { finish, labelTexture, SPONSORS } from './textures.ts';
+import { Crowd, type Seat } from './crowd.ts';
+import { buildTrees, Tufts, type Spot } from './plants.ts';
+import { labelTexture, SPONSORS } from './textures.ts';
 import { groundMaterial } from './trackMesh.ts';
 import type { Theme } from './themes.ts';
 
 export interface SceneryOptions {
   crowd: number;
   trees: number;
+  tufts: number;
 }
 
-export function buildScenery(track: Track, t: Theme, o: SceneryOptions): THREE.Group {
+/** The scenery and what in it moves. */
+export interface Scenery {
+  root: THREE.Group;
+  update(eye: THREE.Vector3, time: number): void;
+}
+
+export function buildScenery(track: Track, t: Theme, o: SceneryOptions): Scenery {
   const group = new THREE.Group();
   const random = rng(2024);
-  const { cl, n } = track;
+  const { n } = track;
 
   const std = (color: string, roughness = 0.8, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
   const steel = std('#9aa1a8', 0.5, 0.5);
@@ -54,7 +64,7 @@ export function buildScenery(track: Track, t: Theme, o: SceneryOptions): THREE.G
   group.add(buildHills(t, random));
 
   // ------------------------------------------------------------ grandstands and crowd
-  const seats: { m: THREE.Matrix4; x: number; y: number; z: number }[] = [];
+  const stands: { m: THREE.Matrix4; seats: Seat[] }[] = [];
   const blocked: { x: number; z: number; r: number }[] = [];
   for (const site of standSites(track)) {
     // Stands are straight, so sit them clear of the barrier over their full length.
@@ -71,12 +81,14 @@ export function buildScenery(track: Track, t: Theme, o: SceneryOptions): THREE.G
     const m = frame(site.s, site.side, push);
     const L = site.length;
     const base = 1.6;
+    const seats: Seat[] = [];
+    stands.push({ m, seats });
     for (let r = 0; r < site.rows; r++) {
       const y = base + r * 0.52;
       put(pale, box(0.86, 0.52, L, r * 0.86, y - 0.26, 0), m);
       for (let z = -L / 2 + 0.6; z < L / 2 - 0.4; z += 0.62) {
         if (Math.abs(mod(z + L / 2, 22) - 11) > 10.3) continue;
-        seats.push({ m, x: r * 0.86 + 0.1, y, z });
+        seats.push({ x: r * 0.86 + 0.1, y, z });
       }
     }
     const depth = site.rows * 0.86;
@@ -98,7 +110,8 @@ export function buildScenery(track: Track, t: Theme, o: SceneryOptions): THREE.G
     const at = new THREE.Vector3(depth / 2, 0, 0).applyMatrix4(m);
     blocked.push({ x: at.x, z: at.z, r: L / 2 + 10 });
   }
-  group.add(buildCrowd(seats, o.crowd, random));
+  const crowd = new Crowd(stands, o.crowd, random);
+  group.add(crowd.root);
 
   // ------------------------------------------------------------ pit building on the inside of the main straight
   const pit = frame(-10, -1, 13);
@@ -113,6 +126,11 @@ export function buildScenery(track: Track, t: Theme, o: SceneryOptions): THREE.G
     put(dark, box(0.1, 3.2, 7.4, -0.04, 1.65, z), pit);
     put(steel, box(0.4, 7.6, 0.4, -1.1, 3.8, z + 5.7), pit);
   }
+  // Each team has four bays under its own name.
+  TEAMS.forEach((team, k) => {
+    const sign = new THREE.MeshStandardMaterial({ map: labelTexture(team.name.toUpperCase(), 1024, 64, TEAM_COLOR[team.id], '#ffffff', 50), roughness: 0.6 });
+    put(sign, new THREE.PlaneGeometry(43, 1.05).rotateY(-Math.PI / 2).translate(-0.08, 3.72, -PL / 2 + 23 + k * 45.6), pit);
+  });
   put(std(t.asphalt, 0.9), box(11.5, 0.06, PL + 60, -5.9, 0.03, 0), pit);
   const pc = new THREE.Vector3(5, 0, 0).applyMatrix4(pit);
   blocked.push({ x: pc.x, z: pc.z, r: PL / 2 + 25 });
@@ -205,10 +223,16 @@ export function buildScenery(track: Track, t: Theme, o: SceneryOptions): THREE.G
     group.add(mesh);
   }
 
-  group.add(buildTrees(track, t, o.trees, blocked, random));
-  void cl;
-  void lerp;
-  return group;
+  group.add(buildTrees(track, t, treeSpots(track, o.trees, blocked, random), random));
+  const tufts = new Tufts(track, t, o.tufts);
+  group.add(tufts.root);
+  return {
+    root: group,
+    update(eye, time) {
+      crowd.update(eye, time);
+      tufts.update(eye);
+    },
+  };
 }
 
 /** Nearest-track lookup on a coarse subset of samples. */
@@ -307,123 +331,22 @@ function buildHills(t: Theme, random: () => number): THREE.Mesh {
   return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }));
 }
 
-function buildCrowd(
-  seats: { m: THREE.Matrix4; x: number; y: number; z: number }[], limit: number, random: () => number,
-): THREE.InstancedMesh {
-  const body = new THREE.BoxGeometry(0.42, 0.62, 0.3).translate(0, 0.31, 0);
-  const head = new THREE.IcosahedronGeometry(0.13, 0).translate(0, 0.77, 0);
-  const paint = (g: THREE.BufferGeometry, k: number[]) => {
-    const c = new Float32Array(g.attributes.position.count * 3);
-    for (let i = 0; i < c.length; i += 3) c.set(k, i);
-    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-    return withIndex(g);
-  };
-  // The head stays skin-toned because its vertex colour cancels most of the shirt tint.
-  const g = mergeGeometries([paint(body, [1, 1, 1]), paint(head, [0.72, 0.55, 0.44])], false)!;
-  const filled = seats.filter(() => random() < 0.86);
-  const count = Math.min(limit, filled.length);
-  const mesh = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), count);
-  const shirts = ['#e4e2da', '#c9402f', '#1f4e8c', '#2a2d31', '#e6b53a', '#6fbcae', '#8b2f45', '#f3f3f3', '#4d7a43', '#d97b3a'].map((c) => new THREE.Color(c));
-  const stride = filled.length / count;
-  const local = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const e = new THREE.Euler();
-  for (let i = 0; i < count; i++) {
-    const s = filled[Math.floor(i * stride)];
-    const k = 0.92 + random() * 0.2;
-    e.set(0, -Math.PI / 2 + (random() - 0.5) * 0.7, 0);
-    local.compose(new THREE.Vector3(s.x, s.y, s.z + (random() - 0.5) * 0.12), q.setFromEuler(e), new THREE.Vector3(k, k * (random() < 0.2 ? 1.35 : 1), k));
-    mesh.setMatrixAt(i, local.premultiply(s.m));
-    mesh.setColorAt(i, shirts[Math.floor(random() * shirts.length)]);
-  }
-  mesh.frustumCulled = false;
-  mesh.receiveShadow = false;
-  return mesh;
-}
-
-function buildTrees(
-  track: Track, t: Theme, count: number, blocked: { x: number; z: number; r: number }[], random: () => number,
-): THREE.Group {
-  const group = new THREE.Group();
-  const leaf = new THREE.Color(t.foliage);
-  const bark = new THREE.Color('#5a4636');
-  const shade = (g: THREE.BufferGeometry, c: THREE.Color, low: number, high: number) => {
-    const p = g.attributes.position;
-    let y0 = Infinity, y1 = -Infinity;
-    for (let i = 0; i < p.count; i++) {
-      y0 = Math.min(y0, p.getY(i));
-      y1 = Math.max(y1, p.getY(i));
-    }
-    const out = new Float32Array(p.count * 3);
-    for (let i = 0; i < p.count; i++) {
-      const k = lerp(low, high, (p.getY(i) - y0) / (y1 - y0 || 1));
-      out.set([c.r * k, c.g * k, c.b * k], i * 3);
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(out, 3));
-    return withIndex(g);
-  };
-  const blob = (r: number, x: number, y: number, z: number, flat: number, seed: number) => {
-    const g = new THREE.IcosahedronGeometry(r, 2);
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const v = new THREE.Vector3().fromBufferAttribute(p, i);
-      const k = 1 + 0.16 * Math.sin(v.x * 5 / r + seed) * Math.cos(v.z * 5 / r + seed * 2) + 0.1 * Math.sin(v.y * 9 / r + seed);
-      p.setXYZ(i, v.x * k, v.y * k * flat, v.z * k);
-    }
-    g.computeVertexNormals();
-    return g.translate(x, y, z);
-  };
-  // Umbrella pine, cypress and a round broadleaf.
-  const pine = mergeGeometries([
-    shade(new THREE.CylinderGeometry(0.14, 0.26, 6, 6).translate(0, 3, 0), bark, 0.6, 1),
-    shade(blob(2.5, 0, 6.9, 0, 0.42, 1), leaf, 0.5, 1.25),
-    shade(blob(1.7, 1.5, 6.3, 0.7, 0.45, 4), leaf, 0.5, 1.15),
-    shade(blob(1.6, -1.4, 6.4, -0.8, 0.45, 7), leaf, 0.5, 1.15),
-  ])!;
-  const cypress = mergeGeometries([shade(blob(1, 0, 0, 0, 1, 2).scale(0.85, 4.2, 0.85).translate(0, 4.4, 0), leaf.clone().multiplyScalar(0.72), 0.55, 1.2)])!;
-  const round = mergeGeometries([
-    shade(new THREE.CylinderGeometry(0.13, 0.22, 2.6, 6).translate(0, 1.3, 0), bark, 0.6, 1),
-    shade(blob(2.1, 0, 4, 0, 0.92, 3), leaf, 0.45, 1.3),
-    shade(blob(1.4, 1.1, 3.4, 0.9, 0.9, 5), leaf, 0.45, 1.15),
-  ])!;
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
-  const placed: THREE.Matrix4[][] = [[], [], []];
-  let tries = 0;
-  while (placed[0].length + placed[1].length + placed[2].length < count && tries++ < count * 12) {
+/** Where trees may stand: outside the barriers, in clumps, clear of the buildings. */
+function treeSpots(track: Track, count: number, blocked: { x: number; z: number; r: number }[], random: () => number): Spot[] {
+  const spots: Spot[] = [];
+  for (let tries = 0; spots.length < count && tries < count * 12; tries++) {
     const i = Math.floor(random() * track.n);
     const side = random() < 0.5 ? 1 : -1;
     const wall = (side > 0 ? track.left : track.right).wall[i];
     const d = side * (wall + 11 + random() ** 1.7 * 170);
     const h = track.cl.heading[i];
-    // Clump them together.
     const x = track.cl.x[i] + Math.cos(h) * d;
     const z = track.cl.z[i] - Math.sin(h) * d;
     if (wobble(x * 2.7, z * 2.7) < -0.12) continue;
     const near = nearest(track, x, z);
     if (near.dist < Math.max(track.left.wall[near.index], track.right.wall[near.index]) + 9) continue;
     if (blocked.some((b) => (b.x - x) ** 2 + (b.z - z) ** 2 < b.r * b.r)) continue;
-    const kind = random() < 0.45 ? 0 : random() < 0.45 ? 1 : 2;
-    const k = 0.85 + random() * 0.75;
-    placed[kind].push(new THREE.Matrix4().compose(
-      new THREE.Vector3(x, terrainHeight(track, x, z) - 0.2, z),
-      new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), random() * 7),
-      new THREE.Vector3(k, k * (0.9 + random() * 0.3), k),
-    ));
+    spots.push({ x, y: terrainHeight(track, x, z) - 0.2, z, scale: 0.85 + random() * 0.75, s: i * track.cl.ds });
   }
-  [pine, cypress, round].forEach((g, k) => {
-    if (!placed[k].length) return;
-    const mesh = new THREE.InstancedMesh(g, material, placed[k].length);
-    const tint = new THREE.Color();
-    placed[k].forEach((m, i) => {
-      mesh.setMatrixAt(i, m);
-      mesh.setColorAt(i, tint.setHSL(0.0, 0, 0.82 + random() * 0.3));
-    });
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
-    group.add(mesh);
-  });
-  return group;
+  return spots;
 }
-
-void finish;

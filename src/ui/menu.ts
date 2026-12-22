@@ -210,6 +210,7 @@ export class Menu {
     else if (t.id === 'volume') s.volume = Number(t.value);
     else if (t.id === 'racingLine') s.racingLine = t.checked;
     else if (t.id === 'shake') s.shake = t.checked;
+    else if (t.id === 'adaptive') s.adaptive = t.checked;
     else if (t.id in s.assists) s.assists[t.id as keyof Settings['assists']] = t.checked;
     this.o.onSettings(t.id === 'preset');
   }
@@ -271,6 +272,7 @@ export class Menu {
       <h2>Picture and sound</h2>
       <div class="switches">
         <label><span>Graphics</span><select id="preset">${PRESETS.map((p) => `<option value="${p}" ${p === s.preset ? 'selected' : ''}>${cap(p)}</option>`).join('')}</select></label>
+        ${check('adaptive', 'Hold 60 fps', s.adaptive)}
         <label><span>Volume</span><input type="range" id="volume" min="0" max="1" step="0.05" value="${s.volume}"></label>
       </div>
       <h2>Controls</h2>

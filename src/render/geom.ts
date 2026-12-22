@@ -29,10 +29,25 @@ export interface LoftOptions {
   flip?: boolean;
 }
 
+/** Fraction of the usual curve detail, for cars seen from a distance. */
+let detail = 1;
+/** Run a builder with coarser curves everywhere. */
+export function atDetail<T>(share: number, build: () => T): T {
+  const before = detail;
+  detail = share;
+  try {
+    return build();
+  } finally {
+    detail = before;
+  }
+}
+/** A segment count at the current detail. */
+export const seg = (n: number, least = 3): number => Math.max(Math.min(n, least), Math.round(n * detail));
+
 /** Skin a list of cross-sections. U runs along the car, V runs round it. */
 export function loft(sections: Section[], o: LoftOptions = {}): THREE.BufferGeometry {
-  const radial = o.radial ?? 28;
-  const smooth = o.smooth ?? 5;
+  const radial = seg(o.radial ?? 28, 8);
+  const smooth = seg(o.smooth ?? 5, 1);
   const from = o.from ?? 0;
   const to = o.to ?? 1;
   const [u0, u1] = o.uRange ?? [sections[sections.length - 1].z, sections[0].z];
@@ -115,7 +130,7 @@ export function wing(
   thickness = 0.1,
 ): THREE.BufferGeometry {
   const profile: [number, number][] = [];
-  const m = 9;
+  const m = seg(9, 3);
   for (let i = 0; i <= m; i++) {
     const t = i / m;
     profile.push([t, 1.3 * thickness * (Math.sqrt(t) * 0.9 - t * 0.9) - 0.05 * Math.sin(t * Math.PI)]);
@@ -160,7 +175,7 @@ export function strut(a: V3, b: V3, radius: number, flat = 1, segments = 8): THR
   const A = new THREE.Vector3(...a);
   const B = new THREE.Vector3(...b);
   const dir = B.clone().sub(A);
-  const g = new THREE.CylinderGeometry(radius, radius, dir.length(), segments, 1);
+  const g = new THREE.CylinderGeometry(radius, radius, dir.length(), seg(segments), 1);
   g.scale(1, 1, flat);
   // Keep the long side of the blade pointing down the car.
   const y = dir.clone().normalize();
@@ -173,7 +188,7 @@ export function strut(a: V3, b: V3, radius: number, flat = 1, segments = 8): THR
 
 export function tube(points: V3[], radius: number, segments = 40, radial = 10, closed = false): THREE.BufferGeometry {
   const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), closed, 'centripetal');
-  return new THREE.TubeGeometry(curve, segments, radius, radial, closed);
+  return new THREE.TubeGeometry(curve, seg(segments, 6), radius, seg(radial, 4), closed);
 }
 
 /** A thin upright panel from a side-view outline of [z, y] points. */
@@ -228,8 +243,8 @@ export function roundedBox(w: number, h: number, d: number, r: number): THREE.Bu
     bevelSize: bevel,
     bevelThickness: bevel,
     bevelOffset: -bevel,
-    bevelSegments: 2,
-    curveSegments: 5,
+    bevelSegments: seg(2, 1),
+    curveSegments: seg(5, 1),
   });
   g.translate(0, 0, -d / 2 + bevel);
   return g;
