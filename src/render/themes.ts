@@ -147,4 +147,4 @@ export const THEMES: Record<string, Theme> = {
   },
 };
 
-export const DEFAULT_THEME = 'brisa';
+export const DEFAULT_THEME = 'tessera';

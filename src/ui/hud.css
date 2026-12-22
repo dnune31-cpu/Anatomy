@@ -38,7 +38,7 @@
 [data-style=ledger] .sectors b { font-weight: 700; font-size: 1.1em; }
 [data-style=ledger] .sectors [data-state=best] b { color: var(--accent); }
 [data-style=ledger] .sectors [data-state=slow] b { color: var(--second); }
-[data-style=ledger] .ref { display: flex; justify-content: space-between; }
+[data-style=ledger] .ref { grid-column: 1 / -1; display: flex; justify-content: space-between; }
 [data-style=ledger] .ref b { font-weight: 700; }
 [data-style=ledger] .cluster { display: grid; grid-template-columns: 7.2em 9.6em; grid-template-areas: "rpm rpm" "gear speed" "gear ers" "drs ers"; width: 16.8em; }
 [data-style=ledger] .rpm { grid-area: rpm; display: grid; grid-template-columns: repeat(15, 1fr); height: 1.25em; gap: 2px; padding: 3px; background: var(--ink); }

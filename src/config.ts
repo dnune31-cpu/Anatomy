@@ -212,7 +212,7 @@ export const CONFIG = {
   },
 
   camera: {
-    helmet: { up: 1.13, back: 0.34, pitch: -0.12, fov: 66 },
+    helmet: { up: 1.2, back: 0.5, pitch: -0.12, fov: 64 },
     cockpit: { up: 0.79, back: 0.06, pitch: -0.045, fov: 70 },
     nose: { up: 0.62, back: -2.1, pitch: -0.04, fov: 74 },
     chase: { up: 1.75, back: 6.1, pitch: -0.09, fov: 60 },

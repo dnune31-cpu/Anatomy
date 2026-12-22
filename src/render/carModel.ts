@@ -19,6 +19,31 @@ const R = CONFIG.chassis.wheelRadius;
 const WHEEL_POS = new THREE.Vector3(0, 0.665, 0.34);
 const WHEEL_TILT = -0.42;
 
+const MIRROR_POS = [0.64, 0.85, 0.62] as const;
+
+/** Rounded glass whose texture covers one half of the rear view, already flipped. */
+function mirrorGlass(side: 1 | -1): THREE.BufferGeometry {
+  const w = 0.196;
+  const h = 0.068;
+  const r = 0.024;
+  const s = new THREE.Shape();
+  s.moveTo(-w / 2 + r, -h / 2);
+  s.lineTo(w / 2 - r, -h / 2).absarc(w / 2 - r, -h / 2 + r, r, -Math.PI / 2, 0, false);
+  s.lineTo(w / 2, h / 2 - r).absarc(w / 2 - r, h / 2 - r, r, 0, Math.PI / 2, false);
+  s.lineTo(-w / 2 + r, h / 2).absarc(-w / 2 + r, h / 2 - r, r, Math.PI / 2, Math.PI, false);
+  s.lineTo(-w / 2, -h / 2 + r).absarc(-w / 2 + r, -h / 2 + r, r, Math.PI, Math.PI * 1.5, false);
+  const g = new THREE.ShapeGeometry(s, 6);
+  const p = g.attributes.position;
+  const uv = g.attributes.uv;
+  // Turned to face the driver, so local -x is on the car's left. The picture has the car's
+  // left at u = 1, because its camera looks backwards.
+  for (let i = 0; i < p.count; i++) {
+    const left = 0.5 - p.getX(i) / w;
+    uv.setXY(i, side > 0 ? 0.52 + left * 0.48 : left * 0.48, 0.04 + (p.getY(i) / h + 0.5) * 0.92);
+  }
+  return g;
+}
+
 /**
  * The car, built entirely in code. Origin is on the ground below the centre of gravity,
  * +z is forward and +x is the car's left.
@@ -36,6 +61,8 @@ export class CarModel {
   private readonly arms: { mesh: THREE.Mesh; shoulder: THREE.Vector3; hand: THREE.Object3D }[] = [];
   private readonly display: WheelDisplay;
   readonly rainLight: THREE.Mesh;
+  /** Left then right mirror face. The mirror pass swaps in its own material. */
+  readonly mirrorGlass: THREE.Mesh[] = [];
 
   constructor(l: LiverySpec) {
     const paint = new THREE.MeshPhysicalMaterial({
@@ -154,10 +181,17 @@ export class CarModel {
     ], 0.04));
 
     // Mirrors.
-    b.pair(accent, roundedBox(0.21, 0.085, 0.07, 0.03).translate(0.62, 0.79, 0.62));
-    b.pair(carbon, strut([0.36, 0.66, 0.6], [0.56, 0.78, 0.62], 0.009, 2.4));
-    const mirror = new THREE.MeshStandardMaterial({ color: '#c8d4dc', roughness: 0.04, metalness: 1 });
-    b.pair(mirror, roundedBox(0.18, 0.062, 0.006, 0.02).translate(0.62, 0.79, 0.583));
+    const [mx, my, mz] = MIRROR_POS;
+    b.pair(accent, roundedBox(0.225, 0.092, 0.075, 0.034).translate(mx, my, mz));
+    b.pair(carbon, strut([0.37, 0.67, 0.58], [mx - 0.07, my - 0.03, mz], 0.009, 2.4), strut([0.5, 0.63, 0.36], [mx, my - 0.03, mz - 0.01], 0.008, 2.2));
+    const silver = new THREE.MeshStandardMaterial({ color: '#c8d4dc', roughness: 0.04, metalness: 1 });
+    for (const s of [1, -1]) {
+      const glass = new THREE.Mesh(mirrorGlass(s as 1 | -1), silver);
+      glass.position.set(s * mx, my, mz - 0.0395);
+      glass.rotation.y = Math.PI;
+      this.mirrorGlass.push(glass);
+      this.body.add(glass);
+    }
 
     // Antenna and small aero details on the nose.
     b.pair(carbon, panel([[1.42, 0.62], [1.2, 0.7], [1.12, 0.69], [1.16, 0.6]], 0.12, 0.006));

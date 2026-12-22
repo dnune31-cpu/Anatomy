@@ -5,6 +5,7 @@ import { LineDriver } from '../physics/driver.ts';
 import { CameraRig, type CameraMode } from '../render/cameras.ts';
 import { CarModel } from '../render/carModel.ts';
 import { Environment } from '../render/environment.ts';
+import { Mirrors } from '../render/mirrors.ts';
 import { LineMarkers } from '../render/lineMarkers.ts';
 import { buildScenery } from '../render/scenery.ts';
 import type { Theme } from '../render/themes.ts';
@@ -16,10 +17,10 @@ import { Shell, type Preset } from '../ui/shell.ts';
 import { PlayerInput } from './input.ts';
 import { LapTimer } from './lapTimer.ts';
 
-const PRESETS: Record<Preset, { shadow: number; sky: number; crowd: number; trees: number; ratio: number }> = {
-  low: { shadow: 0, sky: 512, crowd: 1400, trees: 260, ratio: 0.8 },
-  medium: { shadow: 1536, sky: 1024, crowd: 4200, trees: 620, ratio: 1 },
-  high: { shadow: 3072, sky: 1536, crowd: 9000, trees: 1100, ratio: 1.5 },
+const PRESETS: Record<Preset, { shadow: number; sky: number; crowd: number; trees: number; ratio: number; mirror: number; mirrorEvery: number }> = {
+  low: { shadow: 0, sky: 512, crowd: 1400, trees: 260, ratio: 0.8, mirror: 320, mirrorEvery: 3 },
+  medium: { shadow: 1536, sky: 1024, crowd: 4200, trees: 620, ratio: 1, mirror: 480, mirrorEvery: 2 },
+  high: { shadow: 3072, sky: 1536, crowd: 9000, trees: 1100, ratio: 1.5, mirror: 640, mirrorEvery: 1 },
 };
 
 export class Game {
@@ -45,6 +46,7 @@ export class Game {
 
   private env!: Environment;
   private markers!: LineMarkers;
+  private mirrors?: Mirrors;
   private readonly panel;
   private accumulator = 0;
   private last = 0;
@@ -115,6 +117,9 @@ export class Game {
     this.markers = new LineMarkers(this.track);
     this.scene.add(this.markers.mesh, this.model.root);
     for (const e of this.extras) this.scene.add(e.model.root);
+    this.mirrors?.dispose();
+    this.mirrors = new Mirrors(this.model, p.mirror);
+    this.mirrors.every = p.mirrorEvery;
   }
 
   setPreset(p: Preset): void {
@@ -245,6 +250,7 @@ export class Game {
       delta: null,
     });
     this.renderer.render(this.scene, this.rig.camera);
+    if (this.rig.mode === 'helmet' || this.rig.mode === 'cockpit') this.mirrors?.render(this.renderer, this.scene, this.pose, this.model);
   }
 
   setCamera(mode: CameraMode): void {
